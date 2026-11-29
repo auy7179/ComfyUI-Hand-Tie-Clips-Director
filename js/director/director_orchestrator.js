@@ -29,6 +29,7 @@ export function chooseRoute(answer,context){
  if(context.song||/\b(?:music video|music-video|MV)\b|เอ็มวี|มิวสิควิดีโอ/i.test(text)){route="mv";reason="Music workflow requires MV review";}
  else if(/\b(?:one[- ]take|long[- ]take|continuous|single uninterrupted take)\b|คลิปยาวต่อเนื่อง|ลองเทค|ช็อตยาวต่อเนื่อง/i.test(text)&&hops>1){route="continuous";reason="Continuous multi-hop brief";}
  else if(hops>1&&route==="standard"){route="write";reason="STANDARD supports a single hop per request";}
+ else if(hops===1&&route==="continuous"){route="standard";reason="One-hop continuous clip; use STANDARD single clip";}
  if(route==="standard"&&context.existingShots>1){route="write";reason="Existing multi-hop plan protected; use WRITE or switch to a single-clip project explicitly";}
  return {route,label:ROUTES[route],reason,suggested,hops,tool:route==="standard"?"standard_preview":route==="mv"?"mv_handoff":"write_plan"};
 }
@@ -39,17 +40,26 @@ export function ensureRoute(plan,context){
  if(plan.route==="continuous"&&context.hops<2)throw Error("Continuous plan needs multiple hops; choose hop count first");
  return plan;
 }
+export function validateContinuousPlan(plan){
+ const doc=typeof plan==="string"?JSON.parse(plan):plan,shots=Array.isArray(doc)?doc:doc?.shots;
+ if(!Array.isArray(shots)||shots.length<2)throw Error("Continuous plan requires multiple hops");
+ for(const [i,shot] of shots.entries()){
+  if(i>0&&(shot.anchor==="restart"||shot.directives?.join!=="continuous"))throw Error("Hop "+(i+1)+": continuous route requires explicit join=continuous and no restart");
+  const text=[shot.beat,shot.prose].filter(Boolean).join("\n");
+  const cuts=[...text.matchAll(/\[\s*Shot\s+(\d+)\s*\]/gi)].map(m=>Number(m[1]));
+  if(cuts.some(x=>x>1)||/\bhard cut\s+to\b|\bcut\s+to\s+(?:a|an|the)\b/i.test(text))throw Error("Hop "+(i+1)+": internal cut conflicts with continuous route");
+ }
+ return true;
+}
 const BOOLS=["time_tied","kinetic_grip","eye_scan","double_knot","wake_writer","link_prev_hop"];
+const CONTROL_DEFAULTS={motion:"natural",energy:"steady",expression:"natural",life:"natural",expr_read:"auto",talk_mode:"auto",sound_mode:"auto",pov:"off",fx_timing:"delayed_mid"};
 const CONTROLS=Object.freeze({motion:["freeze","slow","natural","brisk","max"],energy:["hush","calm","steady","charged","peak"],expression:["stoic","subtle","natural","vivid","theatrical"],life:["lock","subtle","natural","alive","hyper"],expr_read:["auto","stoic","warm","tense","sly","intense","sensual"],talk_mode:["auto","talk_all","quotes_only","silent"],sound_mode:["auto","pure_bgm","quiet_air","foley"],pov:["off","male","female"],fx_timing:["from_start","delayed_mid"]});
 export function prepareFlavors(native,selected,controls,modes){
- if(!native?.flavors||!native?.catalog||!Object.keys(native.catalog).length)throw Error("STANDARD catalog not loaded");
+ if(!native?.flavors||!native?.catalog||!Object.values(native.catalog).some(items=>Array.isArray(items)&&items.length))throw Error("STANDARD catalog not loaded");
  const out={dial_modes:{},output_format:"h3_auto",aspect:String(native.aspect||"16:9")};
  // Inherit Native processing preferences, not another project's creative selections.
  for(const k of BOOLS)out[k]=Boolean(native.flavors[k]);
- for(const [k,values] of Object.entries(CONTROLS)){
-  const value=native.flavors[k];
-  if(values.includes(value))out[k]=value;
- }
+ Object.assign(out,CONTROL_DEFAULTS);
  for(const k of Object.keys(native.catalog))out[k]="";
  for(const [cat,ids] of Object.entries(selected||{})){
   if(!Object.hasOwn(native.catalog,cat)||!Array.isArray(ids)||!ids.length)throw Error("Unsupported native category: "+cat);
