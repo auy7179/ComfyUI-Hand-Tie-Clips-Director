@@ -1,3 +1,4 @@
+import { mountDirectorBank } from "../director/visual_bank.js";
 /* STANDARD -- one standard MiniMax H3 prompt for a single generation.
  *
  * Plan first, then write: the model proposes a storyboard for the one clip,
@@ -51,6 +52,7 @@ export function createStandardWriter(node, { onWritten } = {}) {
     brief.rows = 4;
     brief.placeholder = "What happens in the clip: who, where, what they do, what is heard, the look.";
     body.appendChild(brief);
+    body.appendChild(mountDirectorBank(node, brief, () => blockBox, () => busy));
 
     const status = el("div", "h3e-note h3e-writer-status");
     status.style.display = "none";
@@ -71,6 +73,7 @@ export function createStandardWriter(node, { onWritten } = {}) {
 
     let busy = false;
     let draft = loadDraft();
+    let directorSeenDraft = node.properties?.[DRAFT_PROP];
 
     const planBtn = button("Plan", "Ask the model for a storyboard of this one clip", () => run("plan"));
     const writeBtn = button("Write", "Write the full prompt block from the storyboard", () => run("write"));
@@ -407,6 +410,15 @@ export function createStandardWriter(node, { onWritten } = {}) {
     }
 
     function render() {
+        // Director: a workflow can configure properties after UI creation.
+        const restoredRaw = node.properties?.[DRAFT_PROP];
+        if (!busy && restoredRaw !== directorSeenDraft) {
+            directorSeenDraft = restoredRaw;
+            const restored = loadDraft();
+            brief.value = restored.brief || "";
+            planBox.value = restored.plan || "";
+            blockBox.value = restored.block || "";
+        }
         renderMode();
         refreshHopTargetSelect();
         syncButtons();

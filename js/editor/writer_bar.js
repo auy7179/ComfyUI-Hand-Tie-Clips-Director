@@ -84,6 +84,19 @@ export function createWriterBar(node, { onWritten, hopCount } = {}) {
     stageRow.appendChild(button("Song", "Measure the attached song — tempo, "
         + "bar grid, suggested sections, lyrics. Writes nothing.",
         () => sendCanned("song", "measure this song")));
+    // DIRECTOR_WRITE_CLEAR_CHAT_1
+    const directorClearChat = button("Clear Chat / ล้างแชท",
+        "Clear only the WRITE conversation. Keep accepted proposal, draft, plans and references.", () => {
+        if (busy) return;
+        if (!readThread().length && !node.properties?.[THREAD_DROPPED_PROP]) return;
+        if (!window.confirm("ล้างประวัติแชท WRITE ทั้งหมดของ Node นี้?\nClear WRITE chat? Accepted proposal, drafts and plans will be kept.")) return;
+        writeThread([]);
+        paintThread();
+        node.graph?.setDirtyCanvas?.(true, true);
+        node.graph?.change?.();
+        say("WRITE chat cleared / ล้างแชทแล้ว — Save Workflow to keep this change.", "hint");
+    });
+    stageRow.appendChild(directorClearChat);
     body.appendChild(stageRow);
 
     // The composer is a TEXTAREA, not an input. A single-line box cannot hold a
@@ -765,6 +778,7 @@ function writeThread(t) {
 
     function setBusy(on) {
         busy = on;
+    directorClearChat.disabled = on;
         go.disabled = on;
         // Unloading mid-generation would evict the model answering the prompt.
         freeBtn.disabled = on;

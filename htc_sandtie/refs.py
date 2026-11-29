@@ -712,7 +712,7 @@ def extract_ethnicity_phrase(text: str, brief: str = "") -> str:
         if m_eth:
             raw = m_eth.group(1).strip(" ,;.")
             if not re.search(r"\b(?:woman|man|girl|boy|person|model|cosplayer|lady|guy|male|female)\b", raw, re.I):
-                raw = f"{raw} woman" if not re.search(r"\b(?:he|him|his|man|male)\b", brief or "", re.I) else f"{raw} person"
+                raw = f"{raw} person"  # Director: never guess gender from ethnicity
             return raw
     return ""
 

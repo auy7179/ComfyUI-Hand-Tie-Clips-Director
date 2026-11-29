@@ -1,0 +1,11 @@
+
+# H3 Director Studio machine-local files
+/htc_llm.json
+/DIRECTOR_BUILD.json
+__pycache__/
+*.py[cod]
+.env
+.env.*
+*.pem
+*.key
+*.log

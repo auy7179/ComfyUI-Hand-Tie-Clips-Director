@@ -101,3 +101,23 @@ except Exception as _exc:  # noqa: BLE001
 WEB_DIRECTORY = "./js"
 
 __all__ = ["NODE_CLASS_MAPPINGS", "NODE_DISPLAY_NAME_MAPPINGS", "WEB_DIRECTORY"]
+
+
+# H3 Director Studio Foundation -- original node registrations and render core retained.
+try:
+    from . import director_bank as _director_bank
+    _director_bank.register()
+except Exception as _director_error:
+    print(f'[Director Studio] Visual Bank unavailable: {_director_error!r}', flush=True)
+try:
+    from . import director_legacy as _director_legacy
+except Exception as _director_error:
+    print(f'[Director Studio] Legacy settings unavailable: {_director_error!r}', flush=True)
+
+
+# Director Visual Localization v0.1.2
+try:
+    from . import director_localization as _director_localization
+    _director_localization.register()
+except Exception as _director_localization_error:
+    print(f"[Director Studio] Localization unavailable: {_director_localization_error!r}", flush=True)

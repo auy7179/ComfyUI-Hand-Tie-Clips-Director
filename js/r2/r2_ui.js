@@ -38,6 +38,8 @@ const DOCK_H_PROP = "h3_r2_dock_h";
 const SHOT_PROP = "h3_r2_shot";
 const STYLE_ID = "h3r2-style";
 
+// DIRECTOR_ASSIST23_BETA1
+const directorAssistEnabled = (()=>{try{return localStorage.getItem("director23.assist")!=="false"}catch{return true}})();
 const TABS = [
     { id: "script", label: "Script", icon: "\u270e" },
     { id: "refs", label: "Refs", icon: "\u25a6" },
@@ -46,6 +48,7 @@ const TABS = [
     { id: "timeline", label: "Timeline", icon: "\u25b6" },
     { id: "media", label: "Media", icon: "\u266b" },
     { id: "write", label: "Write", icon: "\u2726" },
+    ...(directorAssistEnabled ? [{ id: "director_assist", label: "AI Assist (Beta)", icon: "✦" }] : []),
     { id: "swap", label: "Swap", icon: "\u21c4" },
     { id: "standard", label: "Standard", icon: "\u25a4" },
     { id: "run", label: "Run", icon: "\u2699" },
@@ -54,7 +57,7 @@ const TABS = [
 const EXPANDED_H = 1140;
 const COLLAPSED_H = 460;
 const WIDTH = 1820;
-const WIDE_TABS = new Set(["studio", "refmod", "write", "swap", "standard", "run"]);
+const WIDE_TABS = new Set(["director_assist", "studio", "refmod", "write", "swap", "standard", "run"]);
 
 function ensureStyles() {
     if (!document.getElementById("h3rc-style")) {
@@ -85,6 +88,7 @@ export function mountR2(node) {
     /* -- shared state ----------------------------------------------------- */
     let active = Math.max(0, Number(node.properties?.[SHOT_PROP]) || 0);
     let tab = node.properties?.[TAB_PROP] || "script";
+    if (!TABS.some(t=>t.id===tab)) tab="write";
     let lastTab = tab === "timeline" ? "script" : tab;
     let preset = node.properties?.[PRESET_PROP] || "split";
     let focus = Boolean(node.properties?.[FOCUS_PROP]);
@@ -434,6 +438,33 @@ export function mountR2(node) {
     });
     writer.root.open = true;
     paneEls.write.appendChild(writer.root);
+    let directorAssistPane=null, directorAssistLoading=false;
+    async function directorAssistOpen(){
+        const host=paneEls.director_assist;
+        if(!host)return;
+        if(directorAssistPane){directorAssistPane.refresh();return;}
+        if(directorAssistLoading)return;
+        directorAssistLoading=true;
+        host.textContent="Loading AI Assist…";
+        try{
+            const mod=await import("../director/ai_assist23.js");
+            directorAssistPane=mod.createAssist23(node,{
+                hopCount:()=>shots().length||Math.max(1,Number(widgetByName(node,"chains")?.value)||1),
+                onWritten:writerWritten,
+                onRestore:(old)=>{
+                    for(const key of ["shot_plan","ref_plan","master_audio_file","master_audio_start_s"]){
+                        const w=widgetByName(node,key);
+                        if(w){w.value=key==="master_audio_start_s"?Number(old[key]||0):old[key];w.callback?.(w.value,node.graph?.canvas,node);}
+                    }
+                    node.properties.h3_editor_mode=old.mode;
+                    refreshAll();
+                }
+            });
+            host.replaceChildren(directorAssistPane.root);
+            directorAssistPane.refresh();
+        }catch(e){host.textContent="AI Assist unavailable: "+String(e)+". Native WRITE remains available. Switch tabs to retry.";}
+        finally{directorAssistLoading=false;}
+    }
 
     const studio = createStudioPane(node, {
         onChange: () => {
@@ -553,7 +584,7 @@ export function mountR2(node) {
         if (!isRestore && collapsed && dockMode === "node") setCollapsed(false);
         if (id !== "timeline") lastTab = id;
         tab = id;
-        node.properties[TAB_PROP] = id;
+        node.properties[TAB_PROP] = id === "director_assist" ? "write" : id;
         if (id === "timeline") {
             focus = false;
             node.properties[FOCUS_PROP] = false;
@@ -573,6 +604,9 @@ export function mountR2(node) {
         if (id === "refmod") { refModPane.render(); }
         if (id === "media") media.render();
         if (id === "write") { writer.root.open = true; writer.refreshIfLoaded?.(); }
+        // DIRECTOR_HF11_TAB_CLOSE
+        if (id !== "director_assist") directorAssistPane?.closePicker?.();
+        if (id === "director_assist") void directorAssistOpen();
         if (id === "swap") { swap.root.open = true; swap.render?.(); }
         if (id === "standard") { standard.root.open = true; standard.render?.(); }
         if (id === "run") { runPanel.sync(); }

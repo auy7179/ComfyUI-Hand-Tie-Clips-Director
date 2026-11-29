@@ -104,6 +104,12 @@ const EXTRACT_PRESETS = [
         aspect: "1:1",
         prompt: "Isolate the exact outfit or key prop shown in <image1>, centered neatly on an invisible mannequin or clean studio tabletop, plain neutral mid-gray backdrop, soft even studio lighting.",
     },
+    {"id": "director_wardrobe_front", "label": "Wardrobe Front", "aspect": "3:4", "prompt": "Isolate the exact clothing and accessories in <image1>, front view, preserve garment design and fabric; neutral display, no invented features."},
+    {"id": "director_wardrobe_back", "label": "Wardrobe Back", "aspect": "3:4", "prompt": "Extract the back garment view from <image1>, keep design and material; avoid inventing details not shown."},
+    {"id": "director_location_wide", "label": "Location Wide", "aspect": "16:9", "prompt": "Extract the wide environment view from <image1>, maintain architecture, fixed objects, layout and lighting."},
+    {"id": "director_location_reverse", "label": "Location Reverse", "aspect": "16:9", "prompt": "Extract the existing reverse-view panel in <image1>, preserve spatial layout and fixed objects."},
+    {"id": "director_product_front", "label": "Product Front", "aspect": "1:1", "prompt": "Extract the existing product front view from <image1>; preserve shape, label and packaging, neutral background."},
+    {"id": "director_product_detail", "label": "Product Detail", "aspect": "1:1", "prompt": "Extract the existing product detail view from <image1>; preserve printed label and material without inventing lettering."},
 ];
 
 function cleanDesc(text) {
@@ -1263,10 +1269,9 @@ export function createRefModPane(node, { onChange } = {}) {
         const cleanTag = slugOf(state.attach_tag || state.name || finalName, "refmod");
         const curve = state.default_step_curve || "full";
         const desc = cleanDesc(state.description);
-        const subjNum = state.attach_subject ? Number(state.attach_subject) : null;
-        const retention = state.role === "background"
-            ? "reference"
-            : (state.role === "helper" ? "prop" : "fully_preserved");
+        const directorGlobal = ["background", "helper", "style"].includes(state.role);
+        const subjNum = !directorGlobal && state.attach_subject ? Number(state.attach_subject) : null;
+        const retention = ({background:"reference", helper:"prop", wardrobe:"partially_copy", bodyshape:"partially_copy", pose_motion:"reference", style:"reference"})[state.role] || "fully_preserved";
 
         const existingIdx = refs.findIndex((r) => String(r.tag || "").toLowerCase() === cleanTag
             || (r.source === "refmod" && r.file === finalName));
@@ -1278,9 +1283,9 @@ export function createRefModPane(node, { onChange } = {}) {
                 file: finalName,
                 legacy_slot: null,
                 members: null,
-                retention: cur.retention || retention,
+                retention: directorGlobal ? retention : (cur.retention || retention),
                 desc: desc || cur.desc || "",
-                ...(subjNum != null ? { subject: subjNum } : {}),
+                ...(directorGlobal ? { subject: null } : (subjNum != null ? { subject: subjNum } : {})),
                 ...(curve !== "full" ? { step_curve: curve } : {}),
             };
         } else {

@@ -562,61 +562,6 @@ function createSandTieCore(node, {
         talkstyle: "", accent: "", ambience: "", music: "", dial_modes: {},
     };
 
-    const PERF_LEVEL_SPEC = {
-        motion: [
-            ["freeze", "Freeze", -2.0, "Near-still anchored stance"],
-            ["slow", "Slow", -1.0, "Unhurried deliberate travel"],
-            ["natural", "Nat", 0.0, "Lifelike physical speed"],
-            ["brisk", "Brisk", 1.0, "Crisp athletic snap"],
-            ["max", "Max", 2.0, "High-velocity burst motion"],
-        ],
-        energy: [
-            ["hush", "Hush", -2.0, "Whisper-quiet tense poise"],
-            ["calm", "Calm", -1.0, "Relaxed conversational tone"],
-            ["steady", "Steady", 0.0, "Balanced dramatic drive"],
-            ["charged", "Charged", 1.0, "Spirited urgent projection"],
-            ["peak", "Peak", 2.0, "Peak dramatic intensity"],
-        ],
-        expression: [
-            ["stoic", "Stoic", -2.0, "Minimal deadpan restraint"],
-            ["subtle", "Subtle", -1.0, "Quiet eye/brow micro-reads"],
-            ["natural", "Nat", 0.0, "Clear readable facial turns"],
-            ["vivid", "Vivid", 1.0, "Expressive charismatic acting"],
-            ["theatrical", "Theat", 2.0, "Bold theatrical expression"],
-        ],
-        life: [
-            ["lock", "Lock", -2.0, "Quiet blinks & breath only"],
-            ["subtle", "Subtle", -1.0, "Calm room air & breath"],
-            ["natural", "Nat", 0.0, "Natural breath & ambient drift"],
-            ["alive", "Alive", 1.0, "Active hair/cloth & prop life"],
-            ["hyper", "Hyper", 2.0, "Full layered kinetic environment"],
-        ],
-    };
-
-    function normPerfVal(axis, val) {
-        const s = String(val ?? "").trim().toLowerCase();
-        const aliasMap = {
-            motion: { small: "slow", medium: "natural", large: "max", still: "freeze", nat: "natural", fast: "brisk", explosive: "max" },
-            energy: { small: "calm", medium: "steady", large: "peak", hushed: "hush", natural: "steady", high: "charged" },
-            expression: { small: "subtle", medium: "natural", large: "theatrical", deadpan: "stoic", nat: "natural", theat: "theatrical" },
-            life: { small: "subtle", medium: "natural", large: "hyper", locked: "lock", nat: "natural" },
-        };
-        const mapped = aliasMap[axis]?.[s] || s;
-        const rows = PERF_LEVEL_SPEC[axis] || [];
-        if (rows.some((r) => r[0] === mapped)) return mapped;
-        return rows[2]?.[0] || "natural";
-    }
-
-    function normalizePerfFlavors(obj) {
-        if (!obj || typeof obj !== "object") return;
-        for (const ax of ["motion", "energy", "expression", "life"]) {
-            obj[ax] = normPerfVal(ax, obj[ax]);
-        }
-        if (!obj.expr_read) obj.expr_read = "auto";
-        if (!obj.sound_mode) obj.sound_mode = "auto";
-        if (!obj.steering_scope) obj.steering_scope = "blocks_0_24 (voice safe)";
-    }
-
     function loadFlavors() {
         try {
             const raw = standalone
@@ -821,16 +766,9 @@ function createSandTieCore(node, {
     writerCfgDrawer.append(cfgRow, cfgPathRow);
 
     // 3. Active Summary & Advisory Strip (Aspect Mix, Domain Clash, Best Length, × chips)
-    const activeStrip = el("div", "h3st-row");
-
-    // 4. Multi-Select Dials (Primary 8 + Toggleable Secondary 11 Tray)
+    const {activeStrip,primaryGrid,secondaryGrid,secondaryDrawer}=createDirectorNativeDialLayout();
     const dialControllers = {};
     const allMsels = [];
-    const primaryGrid = el("div", "h3st-grid-primary");
-    const secondaryGrid = el("div", "h3st-grid-primary");
-    const secondaryDrawer = el("div", "h3st-drawer");
-    secondaryDrawer.hidden = true;
-    secondaryDrawer.appendChild(secondaryGrid);
 
     const fxTimingSel = el("select", "h3e-select");
     fxTimingSel.style.maxWidth = "145px";
@@ -849,238 +787,7 @@ function createSandTieCore(node, {
     }
 
     function createMultiSelect(key, placeholder, defaultMode = "sequence", opts = {}) {
-        const wrap = el("div", "h3e-msel");
-        const btn = el("button", "h3e-msel-btn");
-        btn.type = "button";
-        const btnTxt = el("span", "h3e-msel-txt", placeholder);
-        const btnBadge = el("span", "h3e-msel-badge");
-        btnBadge.hidden = true;
-        const btnCaret = el("span", "h3e-msel-caret", "▾");
-        btn.append(btnTxt, btnBadge, btnCaret);
-
-        const pop = el("div", "h3e-msel-pop");
-        pop.hidden = true;
-
-        const head = el("div", "h3e-msel-head");
-        const search = el("input", "h3e-writer-brief h3e-msel-search");
-        search.type = "text";
-        search.placeholder = "Filter…";
-        const randBtn = button("🎲", `Randomize ${key} cleanly`, () => {
-            const cands = itemsData.filter((it) => !it.multi_hop_only && (aspectFilter === "all" || it.aspect_best === "either" || it.aspect_best === aspectFilter));
-            if (!cands.length) return;
-            const pick = cands[Math.floor(Math.random() * cands.length)];
-            setValue(pick.id);
-            renderActiveStrip();
-        }, "h3e-btn h3e-msel-clear");
-
-        let aspectFilter = "all";
-        const aspBtn = button("All", "Filter options by aspect (All / 9:16 / 16:9)", () => {
-            aspectFilter = aspectFilter === "all" ? "9:16" : (aspectFilter === "9:16" ? "16:9" : "all");
-            aspBtn.textContent = aspectFilter === "all" ? "All" : aspectFilter;
-            aspBtn.classList.toggle("h3e-on", aspectFilter !== "all");
-            filterRows(search.value);
-        }, "h3e-btn h3e-msel-mode");
-
-        let mode = flavors.dial_modes?.[key] || defaultMode;
-        const modeLabels = opts.allowSplit
-            ? { sequence: "1→2", blend: "Blend", split: "S1/S2" }
-            : { sequence: "1→2", blend: "Blend" };
-        const modeCycle = opts.allowSplit ? ["sequence", "blend", "split"] : ["sequence", "blend"];
-        const modeBtn = button(modeLabels[mode] || "1→2", "Cycle how multiple picks combine", () => {
-            mode = modeCycle[(modeCycle.indexOf(mode) + 1) % modeCycle.length];
-            flavors.dial_modes ??= {};
-            flavors.dial_modes[key] = mode;
-            modeBtn.textContent = modeLabels[mode] || mode;
-            modeBtn.classList.toggle("h3e-on", mode !== "sequence");
-            persistFlavors();
-        }, "h3e-btn h3e-msel-mode");
-
-        const clearBtn = button("Clear", "Clear selections on this dial", () => {
-            setValue("");
-            renderActiveStrip();
-        }, "h3e-btn h3e-msel-clear");
-
-        head.append(search, randBtn, aspBtn, modeBtn, clearBtn);
-        const sub = el("div", "h3e-msel-sub", placeholder);
-        const list = el("div", "h3e-msel-list");
-        pop.append(head, sub, list);
-        wrap.append(btn, pop);
-
-        let itemsData = [];
-        let itemMap = new Map();
-        let rowEntries = [];
-        let selectedIds = parseMultiValue(flavors[key]);
-
-        function syncRows() {
-            const selSet = new Set(selectedIds);
-            for (const r of rowEntries) {
-                const idx = selectedIds.indexOf(r.id);
-                const checked = selSet.has(r.id);
-                r.chk.checked = checked;
-                r.row.classList.toggle("h3e-msel-checked", checked);
-                r.ord.textContent = checked && selectedIds.length > 1 ? String(idx + 1) : "";
-            }
-            const first = selectedIds.length ? itemMap.get(selectedIds[0]) : null;
-            if (!selectedIds.length) {
-                btnTxt.textContent = placeholder;
-                btnBadge.hidden = true;
-                wrap.classList.remove("h3e-msel-active");
-                sub.textContent = placeholder;
-            } else {
-                btnTxt.textContent = selectedIds.length === 1 ? (first?.label || selectedIds[0]) : `${selectedIds.length} selected (${first?.label || selectedIds[0]})`;
-                btnBadge.textContent = String(selectedIds.length);
-                btnBadge.hidden = selectedIds.length <= 1;
-                wrap.classList.add("h3e-msel-active");
-                sub.textContent = selectedIds.map((id) => itemMap.get(id)?.label || id).join(" · ");
-            }
-        }
-
-        function filterRows(q) {
-            const tok = String(q || "").trim().toLowerCase();
-            for (const r of rowEntries) {
-                const textOk = !tok || r.searchBlob.includes(tok);
-                const aspOk = aspectFilter === "all" || r.item.aspect_best === "either" || r.item.aspect_best === aspectFilter;
-                r.row.hidden = !(textOk && aspOk);
-            }
-            for (const g of list.querySelectorAll(".h3e-msel-grp")) {
-                const grpName = g.dataset.grp || "";
-                const anyVis = rowEntries.some((r) => r.group === grpName && !r.row.hidden);
-                g.hidden = !anyVis;
-            }
-        }
-
-        function setValue(val) {
-            selectedIds = parseMultiValue(val);
-            flavors[key] = serializeMultiValue(selectedIds);
-            persistFlavors();
-            syncRows();
-        }
-
-        function populate(items) {
-            itemsData = Array.isArray(items) ? items : [];
-            itemMap = new Map(itemsData.map((it) => [it.id, it]));
-            rowEntries = [];
-            list.textContent = "";
-
-            const grouped = new Map();
-            for (const it of itemsData) {
-                const g = it.group || "General";
-                if (!grouped.has(g)) grouped.set(g, []);
-                grouped.get(g).push(it);
-            }
-            const frag = document.createDocumentFragment();
-            for (const [grp, gItems] of grouped.entries()) {
-                const gEl = el("div", "h3e-msel-grp", grp);
-                gEl.dataset.grp = grp;
-                frag.appendChild(gEl);
-                for (const it of gItems) {
-                    const row = el("label", "h3e-msel-item");
-                    const chk = document.createElement("input");
-                    chk.type = "checkbox";
-                    const ord = el("span", "h3e-msel-ord");
-                    const lbl = el("span", "h3e-msel-lbl", it.label || it.id);
-                    row.title = [it.label, it.aspect_tip, it.duration_tip, it.multi_hop_only ? "Multi-hop Co-Pilot join camera" : ""].filter(Boolean).join("\n");
-                    row.append(chk, ord, lbl);
-                    if (it.aspect_best === "9:16" || it.aspect_best === "16:9") {
-                        row.appendChild(el("span", `h3e-msel-tag asp-${it.aspect_best === "9:16" ? "916" : "169"}`, it.aspect_best));
-                    }
-                    if (it.duration_best && (key === "explicit" || key === "combat" || key === "camera" || key === "pose")) {
-                        row.appendChild(el("span", "h3e-msel-tag dur-tag", it.duration_best));
-                    }
-                    chk.addEventListener("change", () => {
-                        pushUndoSnapshot();
-                        if (chk.checked) {
-                            if (!selectedIds.includes(it.id)) selectedIds = [...selectedIds, it.id];
-                        } else {
-                            selectedIds = selectedIds.filter((x) => x !== it.id);
-                        }
-                        flavors[key] = serializeMultiValue(selectedIds);
-                        persistFlavors();
-                        syncRows();
-                        renderActiveStrip();
-                    });
-                    rowEntries.push({
-                        id: it.id,
-                        item: it,
-                        group: grp,
-                        row,
-                        chk,
-                        ord,
-                        searchBlob: `${it.label || ""} ${it.id} ${grp} ${it.domain || ""}`.toLowerCase(),
-                    });
-                    frag.appendChild(row);
-                }
-            }
-            list.appendChild(frag);
-            selectedIds = selectedIds.filter((id) => itemMap.has(id));
-            syncRows();
-        }
-
-        function closePopover() {
-            pop.hidden = true;
-            wrap.classList.remove("h3e-msel-open");
-        }
-
-        btn.addEventListener("click", (e) => {
-            e.stopPropagation();
-            const willOpen = pop.hidden;
-            closeAllPopovers(willOpen ? api : null);
-            pop.hidden = !willOpen;
-            wrap.classList.toggle("h3e-msel-open", willOpen);
-            if (willOpen) {
-                pop.classList.remove("h3e-msel-right", "h3e-msel-up");
-                pop.style.left = "";
-                pop.style.right = "";
-                pop.style.maxWidth = "";
-                list.style.maxHeight = "";
-                const rect = wrap.getBoundingClientRect();
-                const container = wrap.closest(".r2-root, .h3e-root, .h3st-modal-box");
-                const cRect = container?.getBoundingClientRect?.();
-                const visLeft = Math.max(cRect ? cRect.left : 0, 0) + 8;
-                const visRight = Math.min(cRect ? cRect.right : window.innerWidth, window.innerWidth) - 8;
-                const visTop = Math.max(cRect ? cRect.top : 0, 0) + 8;
-                const visBottom = Math.min(cRect ? cRect.bottom : window.innerHeight, window.innerHeight) - 8;
-                const scale = (wrap.offsetWidth > 0 && rect.width > 0) ? (rect.width / wrap.offsetWidth) : 1;
-                const availW = Math.max(200, Math.floor((visRight - visLeft) / scale));
-                pop.style.maxWidth = `${Math.min(460, availW)}px`;
-                const popRect = pop.getBoundingClientRect();
-                if (rect.left + popRect.width > visRight) {
-                    if (rect.right - popRect.width >= visLeft) {
-                        pop.classList.add("h3e-msel-right");
-                    } else {
-                        const targetLeft = Math.max(visLeft, visRight - popRect.width);
-                        pop.style.left = `${Math.round((targetLeft - rect.left) / scale)}px`;
-                        pop.style.right = "auto";
-                    }
-                }
-                const spaceBelow = visBottom - rect.bottom;
-                const spaceAbove = rect.top - visTop;
-                if (rect.bottom + popRect.height > visBottom && spaceAbove > spaceBelow) {
-                    pop.classList.add("h3e-msel-up");
-                    if (spaceAbove < popRect.height) {
-                        list.style.maxHeight = `${Math.max(120, Math.floor((spaceAbove - 78) / scale))}px`;
-                    }
-                } else if (spaceBelow < popRect.height) {
-                    list.style.maxHeight = `${Math.max(120, Math.floor((spaceBelow - 78) / scale))}px`;
-                }
-                search.focus();
-            }
-        });
-        pop.addEventListener("click", (e) => e.stopPropagation());
-        search.addEventListener("input", () => filterRows(search.value));
-
-        const api = {
-            wrap,
-            populate,
-            setValue,
-            getSelected: () => selectedIds.slice(),
-            getItem: (id) => itemMap.get(id),
-            getItems: () => itemsData,
-            closePopover,
-        };
-        allMsels.push(api);
-        dialControllers[key] = api;
-        return api;
+        return createDirectorSharedMultiSelect({flavors,persistFlavors,renderActiveStrip,pushUndoSnapshot,closeAllPopovers,allMsels,dialControllers},key,placeholder,defaultMode,opts);
     }
 
     for (const [k, ph] of PRIMARY_DIALS) {
@@ -1095,10 +802,7 @@ function createSandTieCore(node, {
 
     // 5. Toggle Bar for Optics Tray, Scripts Drawer, Clip->Beats Drawer & Quick Chips
     const toolRow = el("div", "h3st-row");
-    const trayToggleBtn = button("▸ + Optics, Grade, Dance & Audio", "Toggle optics, color, FX, dance/pose, playbook & audio dials", () => {
-        secondaryDrawer.hidden = !secondaryDrawer.hidden;
-        updateTrayButton();
-    });
+    const trayToggleBtn = createDirectorNativeTrayToggle(secondaryDrawer,updateTrayButton);
     const scriptsToggleBtn = button("▤ Scripts", "Load clean-room SandTie showcase scripts", () => {
         const open = scriptsDrawer.hidden;
         scriptsDrawer.hidden = !open;
@@ -1175,172 +879,7 @@ function createSandTieCore(node, {
         return true;
     }
 
-    const perfStepWidgets = {};
-    const perfBox = el("div", "h3st-perf-box");
-    const perfHead = el("div", "h3st-head");
-    const perfTitle = el("span", "h3st-chips-lbl", "PERFORMANCE & STEERING DIALS");
-    perfTitle.style.color = "var(--h3-text)";
-    const bindSteerLbl = el("label", "h3st-sw");
-    bindSteerLbl.title = "When enabled, Option A step dials automatically push scaled steering weights onto any HTCSteeringDials node in the graph";
-    const bindSteerChk = document.createElement("input");
-    bindSteerChk.type = "checkbox";
-    bindSteerChk.checked = Boolean(flavors.steering_bind);
-    bindSteerChk.addEventListener("change", () => {
-        flavors.steering_bind = bindSteerChk.checked;
-        persistFlavors();
-        if (flavors.steering_bind) syncSteeringNode({ announce: true });
-    });
-    bindSteerLbl.append(bindSteerChk, el("span", null, "🎛 Auto-Sync Model Dials"));
-    const syncSteerBtn = button("Sync → Steering Node", "Push current Motion / Energy / Expr levels onto an upstream HTCSteeringDials node", () => syncSteeringNode({ announce: true }), "h3e-btn");
-    syncSteerBtn.style.padding = "2px 7px";
-    syncSteerBtn.style.fontSize = "10.5px";
-    const perfHeadR = el("div", "h3st-row");
-    perfHeadR.append(bindSteerLbl, syncSteerBtn);
-    perfHead.append(perfTitle, perfHeadR);
-
-    const perfGrid = el("div", "h3st-perf-grid");
-    const exprReadSel = el("select", "h3e-select");
-    exprReadSel.title = "Facial acting flavor / read";
-    exprReadSel.style.fontSize = "10.5px";
-    exprReadSel.style.padding = "2px 5px";
-    for (const [fid, flbl] of [
-        ["auto", "Read: Auto"],
-        ["stoic", "Read: Stoic / Cold"],
-        ["warm", "Read: Warm / Sincere"],
-        ["sly", "Read: Sly / Playful"],
-        ["tense", "Read: Tense / Dread"],
-        ["intense", "Read: Fierce / Intense"],
-        ["sensual", "Read: Sensual / Intimate"],
-    ]) {
-        const o = el("option", null, flbl);
-        o.value = fid;
-        exprReadSel.appendChild(o);
-    }
-    exprReadSel.value = String(flavors.expr_read || "auto");
-    exprReadSel.addEventListener("change", () => {
-        flavors.expr_read = exprReadSel.value;
-        persistFlavors();
-    });
-
-    function buildPerfCard(axis, title, withFlavorSel = false) {
-        const card = el("div", "h3st-pcard");
-        const top = el("div", "h3st-pcard-top");
-        const tit = el("span", "h3st-ptit", title);
-        const valSpan = el("span", "h3st-pval", "");
-        top.append(tit, valSpan);
-
-        const stepsRow = el("div", "h3st-psteps");
-        const btns = [];
-        for (const [id, lbl, wt, tip] of PERF_LEVEL_SPEC[axis]) {
-            const b = button(lbl, `${title}: ${lbl} (${wt >= 0 ? "+" : ""}${wt}) — ${tip}`, () => {
-                flavors[axis] = id;
-                persistFlavors();
-                syncPerfCards();
-                if (flavors.steering_bind) syncSteeringNode();
-            }, "h3e-btn h3st-pbtn");
-            b.dataset.val = id;
-            btns.push(b);
-            stepsRow.appendChild(b);
-        }
-        const desc = el("div", "h3st-pdesc", "");
-        card.append(top, stepsRow);
-        if (withFlavorSel) card.appendChild(exprReadSel);
-        else card.appendChild(desc);
-
-        perfStepWidgets[axis] = { card, valSpan, btns, desc };
-        return card;
-    }
-
-    perfGrid.append(
-        buildPerfCard("motion", "MOTION"),
-        buildPerfCard("energy", "ENERGY"),
-        buildPerfCard("expression", "EXPRESSION", true),
-        buildPerfCard("life", "LIFE"),
-    );
-
-    const chipWidgets = {};
-    function buildChipGroup(key, title, choices) {
-        const grp = el("div", "h3st-chips");
-        grp.appendChild(el("span", "h3st-chips-lbl", title));
-        const btns = [];
-        for (const [val, lbl, tip] of choices) {
-            const b = button(lbl, tip || `${title}: ${lbl}`, () => {
-                flavors[key] = val;
-                persistFlavors();
-                syncChips();
-                if ((key === "steering_scope" || key === "sound_mode") && flavors.steering_bind) syncSteeringNode();
-            }, "h3e-btn");
-            b.style.padding = "2px 6px";
-            b.style.fontSize = "10.5px";
-            b.dataset.val = val;
-            btns.push(b);
-            grp.appendChild(b);
-        }
-        chipWidgets[key] = btns;
-        return grp;
-    }
-
-    function syncChips() {
-        for (const [k, btns] of Object.entries(chipWidgets)) {
-            const cur = String(flavors[k] || "");
-            for (const b of btns) b.classList.toggle("h3st-chip-on", b.dataset.val === cur);
-        }
-    }
-
-    function syncPerfCards() {
-        normalizePerfFlavors(flavors);
-        bindSteerChk.checked = Boolean(flavors.steering_bind);
-        exprReadSel.value = String(flavors.expr_read || "auto");
-        for (const [ax, ui] of Object.entries(perfStepWidgets)) {
-            const cur = normPerfVal(ax, flavors[ax]);
-            const rows = PERF_LEVEL_SPEC[ax];
-            const found = rows.find((r) => r[0] === cur) || rows[2];
-            const wt = found[2];
-            ui.valSpan.textContent = `${found[1]} (${wt > 0 ? "+" : ""}${wt})`;
-            ui.desc.textContent = found[3];
-            ui.card.classList.toggle("is-non-zero", wt !== 0);
-            for (const b of ui.btns) b.classList.toggle("h3st-chip-on", b.dataset.val === cur);
-        }
-    }
-
-    const talkGrp = buildChipGroup("talk_mode", "TALK", [
-        ["auto", "Auto", "Auto dialogue: speak only when brief quotes, talkstyle, or accent ask for speech"],
-        ["talk_all", "All", "Speak across every beat/shot with natural voice rhythm"],
-        ["quotes_only", "Quotes", "Speak ONLY explicit quoted lines in brief; keep unquoted scenes wordless"],
-        ["silent", "Silent", "Strip all spoken <d> dialogue (keeps closed lips)"],
-    ]);
-    const soundGrp = buildChipGroup("sound_mode", "SOUND", [
-        ["auto", "Auto", "Smart default: Pure Music (N/A) for dance with music; Ambience/room tone otherwise"],
-        ["pure_bgm", "Pure BGM", "Force overall_soundscape: N/A & scrub noisy foley cues so music plays cleanly without footsteps or crunch"],
-        ["quiet_air", "Quiet Air", "Soft narrowband indoor room air & minimal contact; suppresses loud crunch, impacts, and heavy breath"],
-        ["foley", "Foley", "Keep crisp physical & environmental foley active in overall_soundscape (even on dance/MV presets)"],
-    ]);
-    const povGrp = buildChipGroup("pov", "POV", [
-        ["off", "Off", "Standard third-person camera"],
-        ["male", "M", "Male POV camera perspective"],
-        ["female", "F", "Female POV camera perspective"],
-    ]);
-    const scopeGrp = buildChipGroup("steering_scope", "STEERING", [
-        ["blocks_0_24 (voice safe)", "Blocks 0–24 (Voice Safe)", "Steer visual/motion blocks 0–24 while leaving blocks 25–49 untouched for clean voice & skin"],
-        ["all_blocks", "All 50", "Shift refined prompt across all 50 DiT blocks (strongest for audio/sound dials)"],
-    ]);
-    const linkPrevLbl = el("label", "h3st-sw");
-    linkPrevLbl.title = "Chain continuity from the active Script tab's previous hop into [Shot 1] (off by default so Quick Tie / Write stay isolated from old chains)";
-    const linkPrevChk = document.createElement("input");
-    linkPrevChk.type = "checkbox";
-    linkPrevChk.checked = Boolean(flavors.link_prev_hop);
-    linkPrevChk.addEventListener("change", () => {
-        flavors.link_prev_hop = linkPrevChk.checked;
-        persistFlavors();
-    });
-    linkPrevLbl.append(linkPrevChk, el("span", null, "⛓ Link Prev Hop"));
-    syncPerfCards();
-    syncChips();
-
-    const auxRow = el("div", "h3st-aux-row");
-    auxRow.append(talkGrp, soundGrp, povGrp, scopeGrp);
-    if (!standalone) auxRow.appendChild(linkPrevLbl);
-    perfBox.append(perfHead, perfGrid, auxRow);
+    const {perfBox,linkPrevChk,syncPerfCards,syncChips}=createDirectorNativePerformance({flavors,persistFlavors,syncSteeringNode,standalone});
 
     const spacerTool = el("span");
     spacerTool.style.flex = "1 1 auto";
@@ -3488,4 +3027,534 @@ export function mountSwapExtras(node, { body, wardInput, beforeEl }) {
         fields: readFields,
         extraPayload: readFields,
     };
+}
+
+// DIRECTOR_HF11_SHARED_PICKER
+export function createDirectorSharedMultiSelect(ctx, key, placeholder, defaultMode = "sequence", opts = {}) {
+        ensureMselStyle();
+        const {flavors, persistFlavors, renderActiveStrip, pushUndoSnapshot, closeAllPopovers, allMsels, dialControllers}=ctx;
+        const wrap = el("div", "h3e-msel");
+        const btn = el("button", "h3e-msel-btn");
+        btn.type = "button";
+        const btnTxt = el("span", "h3e-msel-txt", placeholder);
+        const btnBadge = el("span", "h3e-msel-badge");
+        btnBadge.hidden = true;
+        const btnCaret = el("span", "h3e-msel-caret", "▾");
+        btn.append(btnTxt, btnBadge, btnCaret);
+
+        const pop = el("div", "h3e-msel-pop");
+        pop.hidden = true;
+
+        const head = el("div", "h3e-msel-head");
+        const search = el("input", "h3e-writer-brief h3e-msel-search");
+        search.type = "text";
+        search.placeholder = "ค้นหาไทย / English…";
+        const randBtn = button("🎲", `Randomize ${key} cleanly`, () => {
+            const cands = itemsData.filter((it) => !it.multi_hop_only && (aspectFilter === "all" || it.aspect_best === "either" || it.aspect_best === aspectFilter));
+            if (!cands.length) return;
+            const pick = cands[Math.floor(Math.random() * cands.length)];
+            setValue(pick.id);
+            renderActiveStrip();
+        }, "h3e-btn h3e-msel-clear");
+
+        let aspectFilter = "all";
+        const aspBtn = button("All", "Filter options by aspect (All / 9:16 / 16:9)", () => {
+            aspectFilter = aspectFilter === "all" ? "9:16" : (aspectFilter === "9:16" ? "16:9" : "all");
+            aspBtn.textContent = aspectFilter === "all" ? "All" : aspectFilter;
+            aspBtn.classList.toggle("h3e-on", aspectFilter !== "all");
+            filterRows(search.value);
+            opts.decorateControls?.({search,randBtn,aspBtn,modeBtn,clearBtn});
+        }, "h3e-btn h3e-msel-mode");
+
+        let mode = flavors.dial_modes?.[key] || defaultMode;
+        const modeLabels = opts.allowSplit
+            ? { sequence: "1→2", blend: "Blend", split: "S1/S2" }
+            : { sequence: "1→2", blend: "Blend" };
+        const modeCycle = opts.modes || (opts.allowSplit ? ["sequence", "blend", "split"] : ["sequence", "blend"]);
+        const modeBtn = button(modeLabels[mode] || "1→2", "Cycle how multiple picks combine", () => {
+            mode = modeCycle[(modeCycle.indexOf(mode) + 1) % modeCycle.length];
+            flavors.dial_modes ??= {};
+            flavors.dial_modes[key] = mode;
+            modeBtn.textContent = modeLabels[mode] || mode;
+            modeBtn.classList.toggle("h3e-on", mode !== "sequence");
+            persistFlavors();
+        }, "h3e-btn h3e-msel-mode");
+
+        const clearBtn = button("Clear", "Clear selections on this dial", () => {
+            setValue("");
+            renderActiveStrip();
+        }, "h3e-btn h3e-msel-clear");
+
+        head.append(search, randBtn, aspBtn, modeBtn, clearBtn);
+        if(opts.single) modeBtn.hidden=true;
+        opts.decorateControls?.({search,randBtn,aspBtn,modeBtn,clearBtn});
+        const sub = el("div", "h3e-msel-sub", placeholder);
+        const list = el("div", "h3e-msel-list");
+        pop.append(head, sub, list);
+        wrap.append(btn, pop);
+
+        let itemsData = [];
+        let itemMap = new Map();
+        let rowEntries = [];
+        let selectedIds = parseMultiValue(flavors[key]);
+
+        function syncRows() {
+            const selSet = new Set(selectedIds);
+            for (const r of rowEntries) {
+                const idx = selectedIds.indexOf(r.id);
+                const checked = selSet.has(r.id);
+                r.chk.checked = checked;
+                r.row.classList.toggle("h3e-msel-checked", checked);
+                r.ord.textContent = checked && selectedIds.length > 1 ? String(idx + 1) : "";
+                if(r.up){r.up.hidden=r.down.hidden=!checked;r.up.disabled=idx<=0;r.down.disabled=idx>=selectedIds.length-1;}
+            }
+            const first = selectedIds.length ? itemMap.get(selectedIds[0]) : null;
+            if (!selectedIds.length) {
+                btnTxt.textContent = placeholder;
+                btnBadge.hidden = true;
+                wrap.classList.remove("h3e-msel-active");
+                sub.textContent = placeholder;
+            } else {
+                btnTxt.textContent = selectedIds.length === 1 ? (first?.label || selectedIds[0]) : `${selectedIds.length} selected (${first?.label || selectedIds[0]})`;
+                btnBadge.textContent = String(selectedIds.length);
+                btnBadge.hidden = selectedIds.length <= 1;
+                wrap.classList.add("h3e-msel-active");
+                sub.textContent = selectedIds.map((id) => itemMap.get(id)?.label || id).join(" · ");
+            }
+        }
+
+        function filterRows(q) {
+            const tok = String(q || "").trim().toLowerCase();
+            for (const r of rowEntries) {
+                const textOk = !tok || r.searchBlob.includes(tok) || (window.__h3DirectorThaiMatch?.(key, r.item, tok) ?? false) || (opts.searchMatch?.(r.item, tok) ?? false); // Director bilingual search
+                const aspOk = aspectFilter === "all" || r.item.aspect_best === "either" || r.item.aspect_best === aspectFilter;
+                r.row.hidden = !(textOk && aspOk);
+            }
+            for (const g of list.querySelectorAll(".h3e-msel-grp")) {
+                const grpName = g.dataset.grp || "";
+                const anyVis = rowEntries.some((r) => r.group === grpName && !r.row.hidden);
+                g.hidden = !anyVis;
+            }
+        }
+
+        function setValue(val) {
+            selectedIds = parseMultiValue(val);
+            flavors[key] = serializeMultiValue(selectedIds);
+            persistFlavors();
+            syncRows();
+        }
+
+        function populate(items) {
+            itemsData = Array.isArray(items) ? items : [];
+            itemMap = new Map(itemsData.map((it) => [it.id, it]));
+            rowEntries = [];
+            list.textContent = "";
+
+            const grouped = new Map();
+            for (const it of itemsData) {
+                const g = it.group || "General";
+                if (!grouped.has(g)) grouped.set(g, []);
+                grouped.get(g).push(it);
+            }
+            const frag = document.createDocumentFragment();
+            for (const [grp, gItems] of grouped.entries()) {
+                const gEl = el("div", "h3e-msel-grp", grp);
+                opts.decorateGroup?.(gEl);
+                gEl.dataset.grp = grp;
+                frag.appendChild(gEl);
+                for (const it of gItems) {
+                    const row = el("label", "h3e-msel-item");
+                    const chk = document.createElement("input");
+                    chk.type = "checkbox";
+                    if(opts.single) chk.type="radio";
+                    chk.setAttribute("aria-label",it.label||it.id);
+                    const ord = el("span", "h3e-msel-ord");
+                    const lbl = el("span", "h3e-msel-lbl", it.label || it.id);
+                    row.title = [it.label, it.aspect_tip, it.duration_tip, it.multi_hop_only ? "Multi-hop Co-Pilot join camera" : ""].filter(Boolean).join("\n");
+                    row.append(chk, ord, lbl);
+                    if (it.aspect_best === "9:16" || it.aspect_best === "16:9") {
+                        row.appendChild(el("span", `h3e-msel-tag asp-${it.aspect_best === "9:16" ? "916" : "169"}`, it.aspect_best));
+                    }
+                    if (it.duration_best && (key === "explicit" || key === "combat" || key === "camera" || key === "pose")) {
+                        row.appendChild(el("span", "h3e-msel-tag dur-tag", it.duration_best));
+                    }
+                    chk.addEventListener("change", () => {
+                        pushUndoSnapshot();
+                        if (chk.checked) {
+                            if(opts.single) selectedIds=[it.id];
+                            else if (!selectedIds.includes(it.id)) selectedIds = [...selectedIds, it.id];
+                        } else {
+                            selectedIds = selectedIds.filter((x) => x !== it.id);
+                        }
+                        flavors[key] = serializeMultiValue(selectedIds);
+                        persistFlavors();
+                        syncRows();
+                        renderActiveStrip();
+                    });
+                    let up=null,down=null;
+                    if(opts.reorder){const move=(delta,e)=>{e.preventDefault();e.stopPropagation();const a=selectedIds.indexOf(it.id),b=a+delta;if(a<0||b<0||b>=selectedIds.length)return;pushUndoSnapshot();[selectedIds[a],selectedIds[b]]=[selectedIds[b],selectedIds[a]];flavors[key]=serializeMultiValue(selectedIds);persistFlavors();syncRows();renderActiveStrip();};up=el("button","h3e-btn h3e-msel-clear","↑");down=el("button","h3e-btn h3e-msel-clear","↓");up.type=down.type="button";up.addEventListener("click",e=>move(-1,e));down.addEventListener("click",e=>move(1,e));row.append(up,down);}
+                    rowEntries.push({up,down,
+                        id: it.id,
+                        item: it,
+                        group: grp,
+                        row,
+                        chk,
+                        ord,
+                        searchBlob: `${it.label || ""} ${it.id} ${grp} ${it.domain || ""}`.toLowerCase(),
+                    });
+                    opts.decorateRow?.(row,it);
+                    frag.appendChild(row);
+                }
+            }
+            list.appendChild(frag);
+            selectedIds = selectedIds.filter((id) => itemMap.has(id));
+            syncRows();
+            filterRows(search.value);
+        }
+
+        function closePopover() {
+            if (opts.topLayer) closeDirectorPickerTopLayer(pop);
+            pop.hidden = true;
+            wrap.classList.remove("h3e-msel-open");
+        }
+
+        btn.addEventListener("click", (e) => {
+            e.stopPropagation();
+            const willOpen = pop.hidden;
+            closeAllPopovers(willOpen ? api : null);
+            if(!willOpen && opts.topLayer)closeDirectorPickerTopLayer(pop);
+            pop.hidden = !willOpen;
+            wrap.classList.toggle("h3e-msel-open", willOpen);
+            if (willOpen) {
+                if(opts.topLayer && typeof pop.showPopover==='function') {
+                    if (openDirectorPickerTopLayer(pop,wrap,list)) { search.focus({preventScroll:true}); return; }
+                }
+                pop.classList.remove("h3e-msel-right", "h3e-msel-up");
+                pop.style.left = "";
+                pop.style.right = "";
+                pop.style.maxWidth = "";
+                list.style.maxHeight = "";
+                const rect = wrap.getBoundingClientRect();
+                const container = wrap.closest(".r2-root, .h3e-root, .h3st-modal-box");
+                const cRect = container?.getBoundingClientRect?.();
+                const visLeft = Math.max(cRect ? cRect.left : 0, 0) + 8;
+                const visRight = Math.min(cRect ? cRect.right : window.innerWidth, window.innerWidth) - 8;
+                const visTop = Math.max(cRect ? cRect.top : 0, 0) + 8;
+                const visBottom = Math.min(cRect ? cRect.bottom : window.innerHeight, window.innerHeight) - 8;
+                const scale = (wrap.offsetWidth > 0 && rect.width > 0) ? (rect.width / wrap.offsetWidth) : 1;
+                const availW = Math.max(200, Math.floor((visRight - visLeft) / scale));
+                pop.style.maxWidth = `${Math.min(460, availW)}px`;
+                const popRect = pop.getBoundingClientRect();
+                if (rect.left + popRect.width > visRight) {
+                    if (rect.right - popRect.width >= visLeft) {
+                        pop.classList.add("h3e-msel-right");
+                    } else {
+                        const targetLeft = Math.max(visLeft, visRight - popRect.width);
+                        pop.style.left = `${Math.round((targetLeft - rect.left) / scale)}px`;
+                        pop.style.right = "auto";
+                    }
+                }
+                const spaceBelow = visBottom - rect.bottom;
+                const spaceAbove = rect.top - visTop;
+                if (rect.bottom + popRect.height > visBottom && spaceAbove > spaceBelow) {
+                    pop.classList.add("h3e-msel-up");
+                    if (spaceAbove < popRect.height) {
+                        list.style.maxHeight = `${Math.max(120, Math.floor((spaceAbove - 78) / scale))}px`;
+                    }
+                } else if (spaceBelow < popRect.height) {
+                    list.style.maxHeight = `${Math.max(120, Math.floor((spaceBelow - 78) / scale))}px`;
+                }
+                search.focus();
+            }
+        });
+        pop.addEventListener("click", (e) => e.stopPropagation());
+        search.addEventListener("input", () => {filterRows(search.value);opts.onFilter?.(search.value);});
+
+        const api = {
+            wrap,
+            populate,
+            setValue,
+            getSelected: () => selectedIds.slice(),
+            getItem: (id) => itemMap.get(id),
+            getItems: () => itemsData,
+            closePopover,
+            isOpen:()=>!pop.hidden,
+            syncExternal:(val,nextMode)=>{selectedIds=parseMultiValue(val);flavors[key]=serializeMultiValue(selectedIds);mode=nextMode||defaultMode;flavors.dial_modes??={};flavors.dial_modes[key]=mode;modeBtn.textContent=modeLabels[mode]||mode;modeBtn.classList.toggle("h3e-on",mode!=="sequence");opts.decorateControls?.({search,randBtn,aspBtn,modeBtn,clearBtn});syncRows();},
+        };
+        allMsels.push(api);
+        dialControllers[key] = api;
+        return api;
+    }
+
+// DIRECTOR_HF12_NATIVE_PANEL
+    const PERF_LEVEL_SPEC = {
+        motion: [
+            ["freeze", "Freeze", -2.0, "Near-still anchored stance"],
+            ["slow", "Slow", -1.0, "Unhurried deliberate travel"],
+            ["natural", "Nat", 0.0, "Lifelike physical speed"],
+            ["brisk", "Brisk", 1.0, "Crisp athletic snap"],
+            ["max", "Max", 2.0, "High-velocity burst motion"],
+        ],
+        energy: [
+            ["hush", "Hush", -2.0, "Whisper-quiet tense poise"],
+            ["calm", "Calm", -1.0, "Relaxed conversational tone"],
+            ["steady", "Steady", 0.0, "Balanced dramatic drive"],
+            ["charged", "Charged", 1.0, "Spirited urgent projection"],
+            ["peak", "Peak", 2.0, "Peak dramatic intensity"],
+        ],
+        expression: [
+            ["stoic", "Stoic", -2.0, "Minimal deadpan restraint"],
+            ["subtle", "Subtle", -1.0, "Quiet eye/brow micro-reads"],
+            ["natural", "Nat", 0.0, "Clear readable facial turns"],
+            ["vivid", "Vivid", 1.0, "Expressive charismatic acting"],
+            ["theatrical", "Theat", 2.0, "Bold theatrical expression"],
+        ],
+        life: [
+            ["lock", "Lock", -2.0, "Quiet blinks & breath only"],
+            ["subtle", "Subtle", -1.0, "Calm room air & breath"],
+            ["natural", "Nat", 0.0, "Natural breath & ambient drift"],
+            ["alive", "Alive", 1.0, "Active hair/cloth & prop life"],
+            ["hyper", "Hyper", 2.0, "Full layered kinetic environment"],
+        ],
+    };
+
+    function normPerfVal(axis, val) {
+        const s = String(val ?? "").trim().toLowerCase();
+        const aliasMap = {
+            motion: { small: "slow", medium: "natural", large: "max", still: "freeze", nat: "natural", fast: "brisk", explosive: "max" },
+            energy: { small: "calm", medium: "steady", large: "peak", hushed: "hush", natural: "steady", high: "charged" },
+            expression: { small: "subtle", medium: "natural", large: "theatrical", deadpan: "stoic", nat: "natural", theat: "theatrical" },
+            life: { small: "subtle", medium: "natural", large: "hyper", locked: "lock", nat: "natural" },
+        };
+        const mapped = aliasMap[axis]?.[s] || s;
+        const rows = PERF_LEVEL_SPEC[axis] || [];
+        if (rows.some((r) => r[0] === mapped)) return mapped;
+        return rows[2]?.[0] || "natural";
+    }
+
+    function normalizePerfFlavors(obj) {
+        if (!obj || typeof obj !== "object") return;
+        for (const ax of ["motion", "energy", "expression", "life"]) {
+            obj[ax] = normPerfVal(ax, obj[ax]);
+        }
+        if (!obj.expr_read) obj.expr_read = "auto";
+        if (!obj.sound_mode) obj.sound_mode = "auto";
+        if (!obj.steering_scope) obj.steering_scope = "blocks_0_24 (voice safe)";
+    }
+
+
+export function createDirectorNativeDialLayout(){
+    const activeStrip=el("div","h3st-row");
+    const primaryGrid=el("div","h3st-grid-primary");
+    const secondaryGrid=el("div","h3st-grid-primary");
+    const secondaryDrawer=el("div","h3st-drawer");
+    secondaryDrawer.hidden=true;secondaryDrawer.appendChild(secondaryGrid);
+    return {activeStrip,primaryGrid,secondaryGrid,secondaryDrawer,primary:PRIMARY_DIALS.map(x=>x.slice()),secondary:SECONDARY_DIALS.map(x=>x.slice())};
+}
+export function createDirectorNativeTrayToggle(secondaryDrawer,updateTrayButton){
+    const trayToggleBtn = button("▸ + Optics, Grade, Dance & Audio", "Toggle optics, color, FX, dance/pose, playbook & audio dials", () => {
+        secondaryDrawer.hidden = !secondaryDrawer.hidden;
+        updateTrayButton();
+    });
+    return trayToggleBtn;
+}
+export function createDirectorNativePerformance({flavors,persistFlavors,syncSteeringNode=()=>{},standalone=false,allowModelSync=true,canEdit=()=>true,resetControl=null}){
+    ensureMselStyle();
+    const perfStepWidgets = {};
+    const write = (key,value) => { if (!canEdit()) return false; flavors[key]=value; persistFlavors(key,value); return true; };
+    const perfBox = el("div", "h3st-perf-box");
+    const perfHead = el("div", "h3st-head");
+    const perfTitle = el("span", "h3st-chips-lbl", "PERFORMANCE & STEERING DIALS");
+    perfTitle.style.color = "var(--h3-text)";
+    const bindSteerLbl = el("label", "h3st-sw");
+    bindSteerLbl.title = "When enabled, Option A step dials automatically push scaled steering weights onto any HTCSteeringDials node in the graph";
+    const bindSteerChk = document.createElement("input");
+    bindSteerChk.type = "checkbox";
+    bindSteerChk.checked = Boolean(flavors.steering_bind);
+    bindSteerChk.addEventListener("change", () => {
+        if (!write("steering_bind", bindSteerChk.checked)) {syncPerfCards();return;}
+        if (allowModelSync && flavors.steering_bind) syncSteeringNode({ announce: true });
+    });
+    bindSteerLbl.append(bindSteerChk, el("span", null, "🎛 Auto-Sync Model Dials"));
+    const syncSteerBtn = button("Sync → Steering Node", "Push current Motion / Energy / Expr levels onto an upstream HTCSteeringDials node", () => syncSteeringNode({ announce: true }), "h3e-btn");
+    syncSteerBtn.style.padding = "2px 7px";
+    syncSteerBtn.style.fontSize = "10.5px";
+    const perfHeadR = el("div", "h3st-row");
+    if (allowModelSync) perfHeadR.append(bindSteerLbl, syncSteerBtn);
+    perfHead.append(perfTitle, perfHeadR);
+
+    const perfGrid = el("div", "h3st-perf-grid");
+    const exprReadSel = el("select", "h3e-select");
+    exprReadSel.title = "Facial acting flavor / read";
+    exprReadSel.style.fontSize = "10.5px";
+    exprReadSel.style.padding = "2px 5px";
+    for (const [fid, flbl] of [
+        ["auto", "Read: Auto"],
+        ["stoic", "Read: Stoic / Cold"],
+        ["warm", "Read: Warm / Sincere"],
+        ["sly", "Read: Sly / Playful"],
+        ["tense", "Read: Tense / Dread"],
+        ["intense", "Read: Fierce / Intense"],
+        ["sensual", "Read: Sensual / Intimate"],
+    ]) {
+        const o = el("option", null, flbl);
+        o.value = fid;
+        exprReadSel.appendChild(o);
+    }
+    exprReadSel.value = String(flavors.expr_read || "auto");
+    exprReadSel.addEventListener("change", () => {
+        if (!write("expr_read", exprReadSel.value)) syncPerfCards();
+    });
+
+    function buildPerfCard(axis, title, withFlavorSel = false) {
+        const card = el("div", "h3st-pcard");
+        card.dataset.directorPerfAxis=axis;
+        const top = el("div", "h3st-pcard-top");
+        const tit = el("span", "h3st-ptit", title);
+        const valSpan = el("span", "h3st-pval", "");
+        top.append(tit, valSpan);
+        if (resetControl) top.append(resetControl(axis));
+
+        const stepsRow = el("div", "h3st-psteps");
+        const btns = [];
+        for (const [id, lbl, wt, tip] of PERF_LEVEL_SPEC[axis]) {
+            const b = button(lbl, `${title}: ${lbl} (${wt >= 0 ? "+" : ""}${wt}) — ${tip}`, () => {
+                if (!write(axis,id)) return;
+                syncPerfCards();
+                if (allowModelSync && flavors.steering_bind) syncSteeringNode();
+            }, "h3e-btn h3st-pbtn");
+            b.dataset.val = id;
+            btns.push(b);
+            stepsRow.appendChild(b);
+        }
+        const desc = el("div", "h3st-pdesc", "");
+        card.append(top, stepsRow);
+        if (withFlavorSel) {card.appendChild(exprReadSel);if(resetControl)card.append(resetControl("expr_read"));}
+        else card.appendChild(desc);
+
+        perfStepWidgets[axis] = { card, valSpan, btns, desc };
+        return card;
+    }
+
+    perfGrid.append(
+        buildPerfCard("motion", "MOTION"),
+        buildPerfCard("energy", "ENERGY"),
+        buildPerfCard("expression", "EXPRESSION", true),
+        buildPerfCard("life", "LIFE"),
+    );
+
+    const chipWidgets = {};
+    function buildChipGroup(key, title, choices) {
+        const grp = el("div", "h3st-chips");
+        grp.dataset.directorPerfAxis=key;
+        grp.appendChild(el("span", "h3st-chips-lbl", title));
+        if (resetControl) grp.append(resetControl(key));
+        const btns = [];
+        for (const [val, lbl, tip] of choices) {
+            const b = button(lbl, tip || `${title}: ${lbl}`, () => {
+                if (!write(key,val)) return;
+                syncChips();
+                if ((key === "steering_scope" || key === "sound_mode") && allowModelSync && flavors.steering_bind) syncSteeringNode();
+            }, "h3e-btn");
+            b.style.padding = "2px 6px";
+            b.style.fontSize = "10.5px";
+            b.dataset.val = val;
+            btns.push(b);
+            grp.appendChild(b);
+        }
+        chipWidgets[key] = btns;
+        return grp;
+    }
+
+    function syncChips() {
+        for (const [k, btns] of Object.entries(chipWidgets)) {
+            const cur = String(flavors[k] || "");
+            for (const b of btns) b.classList.toggle("h3st-chip-on", b.dataset.val === cur);
+        }
+    }
+
+    function syncPerfCards() {
+        normalizePerfFlavors(flavors);
+        bindSteerChk.checked = Boolean(flavors.steering_bind);
+        exprReadSel.value = String(flavors.expr_read || "auto");
+        for (const [ax, ui] of Object.entries(perfStepWidgets)) {
+            const cur = normPerfVal(ax, flavors[ax]);
+            const rows = PERF_LEVEL_SPEC[ax];
+            const found = rows.find((r) => r[0] === cur) || rows[2];
+            const wt = found[2];
+            ui.valSpan.textContent = `${found[1]} (${wt > 0 ? "+" : ""}${wt})`;
+            ui.desc.textContent = found[3];
+            ui.card.classList.toggle("is-non-zero", wt !== 0);
+            for (const b of ui.btns) b.classList.toggle("h3st-chip-on", b.dataset.val === cur);
+        }
+    }
+
+    const talkGrp = buildChipGroup("talk_mode", "TALK", [
+        ["auto", "Auto", "Auto dialogue: speak only when brief quotes, talkstyle, or accent ask for speech"],
+        ["talk_all", "All", "Speak across every beat/shot with natural voice rhythm"],
+        ["quotes_only", "Quotes", "Speak ONLY explicit quoted lines in brief; keep unquoted scenes wordless"],
+        ["silent", "Silent", "Strip all spoken <d> dialogue (keeps closed lips)"],
+    ]);
+    const soundGrp = buildChipGroup("sound_mode", "SOUND", [
+        ["auto", "Auto", "Smart default: Pure Music (N/A) for dance with music; Ambience/room tone otherwise"],
+        ["pure_bgm", "Pure BGM", "Force overall_soundscape: N/A & scrub noisy foley cues so music plays cleanly without footsteps or crunch"],
+        ["quiet_air", "Quiet Air", "Soft narrowband indoor room air & minimal contact; suppresses loud crunch, impacts, and heavy breath"],
+        ["foley", "Foley", "Keep crisp physical & environmental foley active in overall_soundscape (even on dance/MV presets)"],
+    ]);
+    const povGrp = buildChipGroup("pov", "POV", [
+        ["off", "Off", "Standard third-person camera"],
+        ["male", "M", "Male POV camera perspective"],
+        ["female", "F", "Female POV camera perspective"],
+    ]);
+    const scopeGrp = buildChipGroup("steering_scope", "STEERING", [
+        ["blocks_0_24 (voice safe)", "Blocks 0–24 (Voice Safe)", "Steer visual/motion blocks 0–24 while leaving blocks 25–49 untouched for clean voice & skin"],
+        ["all_blocks", "All 50", "Shift refined prompt across all 50 DiT blocks (strongest for audio/sound dials)"],
+    ]);
+    const linkPrevLbl = el("label", "h3st-sw");
+    linkPrevLbl.title = "Chain continuity from the active Script tab's previous hop into [Shot 1] (off by default so Quick Tie / Write stay isolated from old chains)";
+    const linkPrevChk = document.createElement("input");
+    linkPrevChk.type = "checkbox";
+    linkPrevChk.checked = Boolean(flavors.link_prev_hop);
+    linkPrevChk.addEventListener("change", () => {
+        if (!write("link_prev_hop",linkPrevChk.checked)) linkPrevChk.checked=Boolean(flavors.link_prev_hop);
+    });
+    linkPrevLbl.append(linkPrevChk, el("span", null, "⛓ Link Prev Hop"));
+    syncPerfCards();
+    syncChips();
+
+    const auxRow = el("div", "h3st-aux-row");
+    auxRow.append(talkGrp, soundGrp, povGrp, scopeGrp);
+    if (!standalone) auxRow.appendChild(linkPrevLbl);
+    perfBox.append(perfHead, perfGrid, auxRow);
+    if (resetControl && !standalone) auxRow.append(resetControl("link_prev_hop"));
+
+    return {perfBox,linkPrevChk,syncPerfCards,syncChips};
+}
+// Top layer keeps native DOM, labels, event delegation and inherited CSS variables intact.
+const directorPickerCleanup=new WeakMap();
+function closeDirectorPickerTopLayer(pop){const cleanup=directorPickerCleanup.get(pop);if(cleanup){directorPickerCleanup.delete(pop);try{pop.hidePopover();}catch{}cleanup();}}
+function openDirectorPickerTopLayer(pop,wrap,list){
+    closeDirectorPickerTopLayer(pop);
+    const oldStyle=pop.getAttribute('style'),oldList=list.getAttribute('style');
+    const restore=()=>{if(oldStyle===null)pop.removeAttribute('style');else pop.setAttribute('style',oldStyle);if(oldList===null)list.removeAttribute('style');else list.setAttribute('style',oldList);pop.removeAttribute('popover');};
+    try {
+        pop.setAttribute('popover','manual');
+        pop.classList.remove('h3e-msel-right','h3e-msel-up');
+        Object.assign(pop.style,{position:'fixed',inset:'auto',left:'0px',top:'0px',margin:'0',minWidth:'0px',maxWidth:'min(460px, calc(100vw - 16px))',width:'max-content',maxHeight:'calc(100vh - 16px)',overflow:'hidden',boxSizing:'border-box'});
+        list.style.minHeight='0';list.style.maxHeight='290px';list.style.flex='1 1 auto';
+        pop.showPopover();
+        const a=wrap.getBoundingClientRect(),v=window.visualViewport;
+        const L=(v?.offsetLeft||0)+8,T=(v?.offsetTop||0)+8,R=(v?.offsetLeft||0)+(v?.width||innerWidth)-8,B=(v?.offsetTop||0)+(v?.height||innerHeight)-8;
+        const below=B-a.bottom-3,above=a.top-T-3;let r=pop.getBoundingClientRect();
+        const up=r.height>below&&above>below,space=Math.max(0,up?above:below);
+        const max=Math.max(0,space-(r.height-list.getBoundingClientRect().height));
+        list.style.maxHeight=Math.min(290,max)+'px';
+        r=pop.getBoundingClientRect();
+        if(r.height>space&&space<70){pop.style.maxHeight=Math.max(0,B-T)+'px';list.style.maxHeight=Math.max(0,B-T-(r.height-list.getBoundingClientRect().height))+'px';r=pop.getBoundingClientRect();}
+        pop.style.left=Math.max(L,Math.min(a.left,R-r.width))+'px';
+        pop.style.top=Math.max(T,Math.min(up?a.top-r.height-3:a.bottom+3,B-r.height))+'px';
+        // Restore native inline styles when the native close path hides the popover.
+        directorPickerCleanup.set(pop,restore);
+        return true;
+    } catch(e){try{if(pop.matches(':popover-open'))pop.hidePopover();}catch{}restore();return false;}
 }
