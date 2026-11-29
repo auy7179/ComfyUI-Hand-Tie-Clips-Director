@@ -225,12 +225,12 @@ export function mountR2(node) {
     function syncSharedTools(){
       const visible=!collapsed&&(tab==="standard"||tab==="director_assist");
       sharedTools.hidden=!visible;sharedTools.style.display=visible?"flex":"none";
-      sharedLabel.textContent=tab==="director_assist"?"AI Assist · current scope":"STANDARD";
+      sharedLabel.textContent=tab==="director_assist"?"AI Assist · "+(directorAssistPane?.scopeLabel?.()||"Global"):"STANDARD";
       sharedTools.style.background=tab==="director_assist"?"#353044":"";
       sharedTools.style.borderColor=tab==="director_assist"?"#615674":"";
       sharedMsg.textContent="";
     }
-    if(!document.getElementById("director-hf13-tab-css")){const st=document.createElement("style");st.id="director-hf13-tab-css";st.textContent='.r2-tab[data-r2-tab="director_assist"].on{background:#655084!important;border-color:#b49ae4!important;color:#fff!important}';document.head.appendChild(st)}
+    if(!document.getElementById("director-hf13-tab-css")){const st=document.createElement("style");st.id="director-hf13-tab-css";st.textContent='.r2-tab[data-r2-tab="director_assist"].on{background:#655084!important;border-color:#b49ae4!important;color:#fff!important}.r2-root:has(>.director-shared-tools:not([hidden])) .r2-pane-standard [data-ds-combo-button]{display:none!important}';document.head.appendChild(st)}
 
 
     /* -- main ------------------------------------------------------------- */
@@ -478,6 +478,7 @@ export function mountR2(node) {
             directorAssistPane=mod.createAssist23(node,{
                 hopCount:()=>shots().length||Math.max(1,Number(widgetByName(node,"chains")?.value)||1),
                 onWritten:writerWritten,
+                onScopeChanged:()=>{if(tab==="director_assist")syncSharedTools();},
                 onRestore:(old)=>{
                     for(const key of ["shot_plan","ref_plan","master_audio_file","master_audio_start_s"]){
                         const w=widgetByName(node,key);
@@ -489,6 +490,7 @@ export function mountR2(node) {
             });
             host.replaceChildren(directorAssistPane.root);
             directorAssistPane.refresh();
+            syncSharedTools();
         }catch(e){host.textContent="AI Assist unavailable: "+String(e)+". Native WRITE remains available. Switch tabs to retry.";}
         finally{directorAssistLoading=false;}
     }
