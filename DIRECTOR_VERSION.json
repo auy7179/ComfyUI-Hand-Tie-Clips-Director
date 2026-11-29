@@ -1,5 +1,5 @@
 {
-  "version": "0.2.3-beta4.1-hf1.2-upstream-sync-dev",
+  "version": "0.2.3-beta4.1-hf1.3-preview1",
   "upstream_commit": "f8ed819583df839167f43dc30a8abb67d20e06be",
   "status": "integration-test-required"
 }

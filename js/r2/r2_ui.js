@@ -48,9 +48,9 @@ const TABS = [
     { id: "timeline", label: "Timeline", icon: "\u25b6" },
     { id: "media", label: "Media", icon: "\u266b" },
     { id: "write", label: "Write", icon: "\u2726" },
-    ...(directorAssistEnabled ? [{ id: "director_assist", label: "AI Assist (Beta)", icon: "✦" }] : []),
     { id: "swap", label: "Swap", icon: "\u21c4" },
     { id: "standard", label: "Standard", icon: "\u25a4" },
+    ...(directorAssistEnabled ? [{ id: "director_assist", label: "AI Assist (Beta)", icon: "✦" }] : []),
     { id: "run", label: "Run", icon: "\u2699" },
 ];
 
@@ -205,6 +205,31 @@ export function mountR2(node) {
     /* -- filmstrip -------------------------------------------------------- */
     const film = el("div", "r2-filmstrip");
     root.appendChild(film);
+    // Shared entry point, keeping native header mounted for existing hooks.
+    const sharedTools=el("div","h3st-row director-shared-tools");
+    sharedTools.hidden=true;sharedTools.style.cssText="padding:5px 8px;gap:6px;border:1px solid var(--h3-border);border-radius:5px;flex-wrap:wrap;";
+    const sharedCombo=el("button","h3e-btn","▦ Combo Picker ▾");
+    sharedCombo.type="button";
+    const sharedLabel=el("span","h3st-chips-lbl","");
+    const sharedMsg=el("span","h3e-note","");
+    sharedTools.append(sharedLabel,sharedCombo,sharedMsg);root.appendChild(sharedTools);
+    sharedCombo.addEventListener("click",async()=>{
+      const target=tab;sharedMsg.textContent="";
+      try{
+        if(target==="director_assist"){if(!directorAssistPane?.openCombo)throw Error("AI Assist is loading");await directorAssistPane.openCombo(()=>tab===target)}
+        else if(target==="standard"){const bridge=window.__h3Director23;if(!bridge?.openStandardCombos)throw Error("Companion is loading");await bridge.openStandardCombos(node,()=>tab===target)}
+      }catch(e){sharedMsg.textContent=String(e.message||e)}
+    });
+    function syncSharedTools(){
+      const visible=tab==="standard"||tab==="director_assist";
+      sharedTools.hidden=!visible;sharedTools.style.display=visible?"flex":"none";
+      sharedLabel.textContent=tab==="director_assist"?"AI Assist · current scope":"STANDARD";
+      sharedTools.style.background=tab==="director_assist"?"#353044":"";
+      sharedTools.style.borderColor=tab==="director_assist"?"#615674":"";
+      sharedMsg.textContent="";
+    }
+    if(!document.getElementById("director-hf13-tab-css")){const st=document.createElement("style");st.id="director-hf13-tab-css";st.textContent='.r2-tab[data-r2-tab="director_assist"].on{background:#655084!important;border-color:#b49ae4!important;color:#fff!important}';document.head.appendChild(st)}
+
 
     /* -- main ------------------------------------------------------------- */
     const main = el("div", "r2-main");
@@ -564,6 +589,7 @@ export function mountR2(node) {
 
     /* -- tabs / layout / portal ------------------------------------------- */
     function layout() {
+        syncSharedTools();
         main.classList.toggle("timeline", tab === "timeline");
         main.classList.toggle("retake", preset === "retake" && tab !== "timeline");
         main.classList.toggle("focus", focus && tab !== "timeline");

@@ -3447,7 +3447,7 @@ export function createDirectorNativePerformance({flavors,persistFlavors,syncStee
         }
         const desc = el("div", "h3st-pdesc", "");
         card.append(top, stepsRow);
-        if (withFlavorSel) {card.appendChild(exprReadSel);if(resetControl)card.append(resetControl("expr_read"));}
+        if (withFlavorSel) {if(resetControl){const row=el("div","d13-expr-row");row.append(exprReadSel,resetControl("expr_read"));card.append(row)}else card.appendChild(exprReadSel);}
         else card.appendChild(desc);
 
         perfStepWidgets[axis] = { card, valSpan, btns, desc };
@@ -3551,28 +3551,24 @@ export function createDirectorNativePerformance({flavors,persistFlavors,syncStee
 // Top layer keeps native DOM, labels, event delegation and inherited CSS variables intact.
 const directorPickerCleanup=new WeakMap();
 function closeDirectorPickerTopLayer(pop){const cleanup=directorPickerCleanup.get(pop);if(cleanup){directorPickerCleanup.delete(pop);try{pop.hidePopover();}catch{}cleanup();}}
+// HF1.3: follow actual anchor scale while escaping the clipping ancestor.
 function openDirectorPickerTopLayer(pop,wrap,list){
-    closeDirectorPickerTopLayer(pop);
-    const oldStyle=pop.getAttribute('style'),oldList=list.getAttribute('style');
-    const restore=()=>{if(oldStyle===null)pop.removeAttribute('style');else pop.setAttribute('style',oldStyle);if(oldList===null)list.removeAttribute('style');else list.setAttribute('style',oldList);pop.removeAttribute('popover');};
-    try {
-        pop.setAttribute('popover','manual');
-        pop.classList.remove('h3e-msel-right','h3e-msel-up');
-        Object.assign(pop.style,{position:'fixed',inset:'auto',left:'0px',top:'0px',margin:'0',minWidth:'0px',maxWidth:'min(460px, calc(100vw - 16px))',width:'max-content',maxHeight:'calc(100vh - 16px)',overflow:'hidden',boxSizing:'border-box'});
-        list.style.minHeight='0';list.style.maxHeight='290px';list.style.flex='1 1 auto';
-        pop.showPopover();
-        const a=wrap.getBoundingClientRect(),v=window.visualViewport;
-        const L=(v?.offsetLeft||0)+8,T=(v?.offsetTop||0)+8,R=(v?.offsetLeft||0)+(v?.width||innerWidth)-8,B=(v?.offsetTop||0)+(v?.height||innerHeight)-8;
-        const below=B-a.bottom-3,above=a.top-T-3;let r=pop.getBoundingClientRect();
-        const up=r.height>below&&above>below,space=Math.max(0,up?above:below);
-        const max=Math.max(0,space-(r.height-list.getBoundingClientRect().height));
-        list.style.maxHeight=Math.min(290,max)+'px';
-        r=pop.getBoundingClientRect();
-        if(r.height>space&&space<70){pop.style.maxHeight=Math.max(0,B-T)+'px';list.style.maxHeight=Math.max(0,B-T-(r.height-list.getBoundingClientRect().height))+'px';r=pop.getBoundingClientRect();}
-        pop.style.left=Math.max(L,Math.min(a.left,R-r.width))+'px';
-        pop.style.top=Math.max(T,Math.min(up?a.top-r.height-3:a.bottom+3,B-r.height))+'px';
-        // Restore native inline styles when the native close path hides the popover.
-        directorPickerCleanup.set(pop,restore);
-        return true;
-    } catch(e){try{if(pop.matches(':popover-open'))pop.hidePopover();}catch{}restore();return false;}
+ closeDirectorPickerTopLayer(pop);
+ const oldStyle=pop.getAttribute('style'),oldList=list.getAttribute('style');let frame=0,last='';
+ const restore=()=>{cancelAnimationFrame(frame);if(oldStyle===null)pop.removeAttribute('style');else pop.setAttribute('style',oldStyle);if(oldList===null)list.removeAttribute('style');else list.setAttribute('style',oldList);pop.removeAttribute('popover')};
+ try{
+ pop.setAttribute('popover','manual');pop.classList.remove('h3e-msel-right','h3e-msel-up');
+ Object.assign(pop.style,{position:'fixed',inset:'auto',left:'0px',top:'0px',margin:'0',minWidth:'0px',width:'max-content',overflow:'hidden',boxSizing:'border-box',transformOrigin:'top left'});list.style.minHeight='0';list.style.flex='1 1 auto';pop.showPopover();
+ function position(){
+ const a=wrap.getBoundingClientRect(),v=window.visualViewport,scale=a.width/wrap.offsetWidth;
+ if(!wrap.isConnected||!a.width||!a.height||!Number.isFinite(scale)||scale<=0){closeDirectorPickerTopLayer(pop);pop.hidden=true;wrap.classList.remove('h3e-msel-open');return false}
+ const L=(v?.offsetLeft||0)+8,T=(v?.offsetTop||0)+8,R=(v?.offsetLeft||0)+(v?.width||innerWidth)-8,B=(v?.offsetTop||0)+(v?.height||innerHeight)-8;
+ const key=[a.x,a.y,a.width,a.height,L,T,R,B,scale].join(',');if(key===last)return true;last=key;
+ pop.style.transform='scale('+scale+')';pop.style.maxWidth=Math.max(1,Math.min(460,(R-L)/scale))+'px';pop.style.maxHeight=Math.max(1,(B-T)/scale)+'px';list.style.maxHeight='290px';
+ let bounds=pop.getBoundingClientRect();const gap=3*scale,below=B-a.bottom-gap,above=a.top-T-gap,up=bounds.height>below&&above>below;let space=Math.max(0,up?above:below);
+ const head=bounds.height-list.getBoundingClientRect().height;if(space<head)space=B-T;list.style.maxHeight=Math.max(0,Math.min(290,(space-head)/scale))+'px';
+ bounds=pop.getBoundingClientRect();pop.style.left=Math.max(L,Math.min(a.left,R-bounds.width))+'px';pop.style.top=Math.max(T,Math.min(up?a.top-bounds.height-gap:a.bottom+gap,B-bounds.height))+'px';return true;
+ }
+ directorPickerCleanup.set(pop,restore);if(!position())return false;const tick=()=>{if(pop.matches(':popover-open')&&position())frame=requestAnimationFrame(tick);else closeDirectorPickerTopLayer(pop)};frame=requestAnimationFrame(tick);return true;
+ }catch(e){try{if(pop.matches(':popover-open'))pop.hidePopover()}catch{}directorPickerCleanup.delete(pop);restore();return false}
 }
