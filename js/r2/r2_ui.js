@@ -206,14 +206,27 @@ export function mountR2(node) {
     const film = el("div", "r2-filmstrip");
     root.appendChild(film);
     // Shared entry point, keeping native header mounted for existing hooks.
-    const sharedTools=el("div","h3st-row director-shared-tools");
-    sharedTools.hidden=true;sharedTools.style.cssText="padding:5px 8px;gap:6px;border:1px solid var(--h3-border);border-radius:5px;flex-wrap:wrap;";
+    const sharedTools=el("div","director-shared-tools");
+    sharedTools.hidden=true;sharedTools.style.cssText="padding:5px 8px;gap:6px;border:1px solid var(--h3-border);border-radius:5px;flex-direction:column;";
     const sharedCombo=el("button","h3e-btn","▦ Combo Picker ▾");
     sharedCombo.type="button";
     const sharedLabel=el("span","h3st-chips-lbl","");
     const sharedMsg=el("span","h3e-note","");
     let sharedComboEpoch=0;
-    sharedTools.append(sharedLabel,sharedCombo,sharedMsg);root.appendChild(sharedTools);
+    const sharedActionRow=el("div","h3st-row");
+    sharedActionRow.style.flexWrap="wrap";
+    const sharedWriterHost=el("div","director-shared-writer");
+    sharedWriterHost.append(el("span","h3e-note","Loading native Writer controls…"));
+    sharedActionRow.append(sharedLabel,sharedCombo,sharedMsg);
+    sharedTools.append(sharedActionRow,sharedWriterHost);root.appendChild(sharedTools);
+    // Do not switch or stop a backend while either draft pipeline is running.
+    const blockWriterWhileBusy=e=>{
+      if(standard?.isWriterBusy?.()||directorAssistPane?.isBusy?.()){
+        e.preventDefault();e.stopImmediatePropagation();sharedMsg.textContent="Writer is busy. Finish or abort the current request first.";
+      }
+    };
+    sharedWriterHost.addEventListener("click",blockWriterWhileBusy,true);
+    sharedWriterHost.addEventListener("change",blockWriterWhileBusy,true);
     sharedCombo.addEventListener("click",async()=>{
       const target=tab, token=++sharedComboEpoch;sharedMsg.textContent="";
       const valid=()=>root.isConnected&&!collapsed&&tab===target&&sharedComboEpoch===token;
@@ -565,6 +578,7 @@ export function mountR2(node) {
     });
     standard.root.open = true;
     paneEls.standard.appendChild(standard.root);
+    standard.attachSharedWriter?.(sharedWriterHost);
 
     runPanel = createRunPanel(node, {
         onChange: () => {
@@ -637,7 +651,7 @@ export function mountR2(node) {
         if (id === "write") { writer.root.open = true; writer.refreshIfLoaded?.(); }
         // DIRECTOR_HF11_TAB_CLOSE
         if (id !== "director_assist") directorAssistPane?.closePicker?.();
-        if (id === "director_assist") void directorAssistOpen();
+        if (id === "director_assist") { void directorAssistOpen(); standard.refreshSharedWriter?.(); }
         if (id === "swap") { swap.root.open = true; swap.render?.(); }
         if (id === "standard") { standard.root.open = true; standard.render?.(); }
         if (id === "run") { runPanel.sync(); }

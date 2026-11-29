@@ -2831,6 +2831,15 @@ function createSandTieCore(node, {
     }
 
     return {
+        // Move the actual native server controls, preserving their listeners, configuration and status.
+        attachSharedWriter(host) {
+            if (!host || host.contains(writerModeSel)) return;
+            const row = el('div','h3st-sw-bar');
+            row.append(writerModeSel,statusPill,startBtn,stopBtn,cfgBtn);
+            writerModeSel.style.marginLeft='0';
+            host.replaceChildren(row,writerCfgDrawer);
+            refreshStatus(false);
+        },
         fastBtn,
         refreshStatus,
         runSandTie,

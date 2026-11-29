@@ -152,7 +152,7 @@ export function createStandardWriter(node, { onWritten } = {}) {
         badge.textContent = parts.length ? "Ref2VA" : "T2VA";
     }
 
-    let personal = null;
+    let personal = null, sharedWriterHost = null;
 
     function currentPlanShots() {
         const raw = String(widgetByName(node, "shot_plan")?.value || "").trim()
@@ -242,6 +242,7 @@ export function createStandardWriter(node, { onWritten } = {}) {
                 onRefsChanged: () => renderMode(),
                 onDialsChanged: () => syncButtons(),
             });
+            if (sharedWriterHost) personal?.attachSharedWriter?.(sharedWriterHost);
             syncButtons();
         }
     }).catch(() => {});
@@ -435,5 +436,5 @@ export function createStandardWriter(node, { onWritten } = {}) {
     });
 
     render();
-    return { root, render };
+    return { root, render, attachSharedWriter(host){sharedWriterHost=host;personal?.attachSharedWriter?.(host);},refreshSharedWriter(){personal?.refreshStatus?.(false);},isWriterBusy:()=>busy };
 }
