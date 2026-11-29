@@ -12,4 +12,12 @@ check(s.presets.global[0].key==='w','immutable');check(api.effectivePresets(upda
 const locked={...updated,directionPolicy:{global:{light:{kind:'override',locked:true}}}};
 rejects(()=>api.applyDirectionRows(locked,[items[0]],short,p=>p),'lock');rejects(()=>api.catalogEntry(short,'c','light','tracking'),'identity');
 
+
+const perf={motion:['Slow','Freeze'],energy:['Calm','Charged']};
+const performance=api.parseDirections('[[PERF:1|motion|Slow|walk]][[PERF:3|motion|Freeze|fear]][[PERF:2|energy|Invalid|x]]',short,3,'global',true,perf);
+check(performance.length===2,'scoped performance validation');
+const perfState=api.applyDirectionRows({...updated,fixes:{global:{energy:'Calm'}}},performance,short,p=>p,perf);
+check(perfState.fixes['1'].motion==='Slow'&&perfState.fixes['3'].motion==='Freeze'&&perfState.fixes.global.energy==='Calm','scoped FIX isolation');
+rejects(()=>api.applyDirectionRows({...updated,directionPolicy:{'1':{'fix:motion':{locked:true}}}},[performance[0]],short,p=>p,perf),'performance lock');
+
 console.log('PASS '+count+' preset assertions');

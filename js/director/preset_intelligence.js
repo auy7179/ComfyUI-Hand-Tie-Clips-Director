@@ -27,7 +27,7 @@ export function catalogEntry(catalog,key,category,id){
  if(matches.length!==1)throw Error("Missing/ambiguous catalog identity: "+category+" / "+id);
  return matches[0];
 }
-export function parseDirections(answer,pool,hops,scope,all=false){
+export function parseDirections(answer,pool,hops,scope,all=false,fixes={}){
  const result=[],seen=new Set();
  for(const m of String(answer||"").matchAll(/\[\[DIR:([^\]\r\n]+)\]\]/g)){
   const [target,cat,kind,value,...reason]=m[1].split("|");
@@ -36,6 +36,12 @@ export function parseDirections(answer,pool,hops,scope,all=false){
   const p=kind==="preset"?pool.find(x=>x.key===value&&x.category===cat):null;
   if(kind==="preset"&&!p||kind==="custom"&&(!value?.trim()||value.length>800))continue;
   seen.add(k);result.push({scope:target,category:cat,kind,key:p?.key||"",id:p?.id||"",text:kind==="custom"?value:"",reason:reason.join("|").slice(0,350),enabled:true,locked:false});
+ }
+ for(const m of String(answer||"").matchAll(/\[\[PERF:([^\]\r\n]+)\]\]/g)){
+ const [target,fix,value,...reason]=m[1].split("|");
+ if(!(target==="global"||/^\d+$/.test(target)&&+target>=1&&+target<=hops)||(!all&&target!==scope)||!Object.hasOwn(fixes,fix))continue;
+ const val=fixes[fix].find(x=>x.toLowerCase()===String(value).toLowerCase()),cat="fix:"+fix,k=target+"|"+cat;
+ if(!val||seen.has(k))continue;seen.add(k);result.push({scope:target,category:cat,kind:"fix",value:val,reason:reason.join("|").slice(0,350),enabled:true,locked:false});
  }
  return result.slice(0,144);
 }
@@ -48,14 +54,18 @@ export function customRules(state,scope){
  const global=state.directionPolicy?.global||{},local=scope==="global"?{}:state.directionPolicy?.[scope]||{};
  return Object.entries({...global,...Object.fromEntries(Object.entries(local).filter(([,v])=>v.kind!=="inherit"))}).filter(([,v])=>v.kind==="custom").map(([cat,v])=>cat.toUpperCase()+" CUSTOM DIRECTION: "+v.text);
 }
-export function applyDirectionRows(state,items,catalog,record){
- const next=JSON.parse(JSON.stringify({presets:state.presets||{},directionPolicy:state.directionPolicy||{},dialModes:state.dialModes||{}}));
+export function applyDirectionRows(state,items,catalog,record,fixes={}){
+ const next=JSON.parse(JSON.stringify({presets:state.presets||{},directionPolicy:state.directionPolicy||{},dialModes:state.dialModes||{},fixes:state.fixes||{}}));
  for(const x of items.filter(x=>x.enabled)){
   const k=x.scope,c=x.category;
-  if(!(k==="global"||/^\d+$/.test(k)&&+k>=1&&+k<=Number(state.hops))||![...CORE,...OPTIONAL].includes(c))throw Error("Invalid scope/category");
+  if(!(k==="global"||/^\d+$/.test(k)&&+k>=1&&+k<=Number(state.hops))||!([...CORE,...OPTIONAL].includes(c)||c.startsWith('fix:')&&Object.hasOwn(fixes,c.slice(4))))throw Error("Invalid scope/category");
   if(next.directionPolicy[k]?.[c]?.locked&&!x.userEdited)throw Error("Locked category: "+k+" / "+c);
   if(k!=="global"&&next.directionPolicy.global?.[c]?.locked&&!x.userEdited)throw Error("Global category locked: "+c);
-  if(!["preset","auto","custom","inherit"].includes(x.kind)||k==="global"&&x.kind==="inherit")throw Error("Invalid mode");
+  if(c.startsWith("fix:")){
+ const fix=c.slice(4);if(x.kind==="inherit"&&k!=="global"){if(next.fixes[k])delete next.fixes[k][fix]}else{if(x.kind!=="fix"||!fixes[fix].includes(x.value))throw Error("Invalid FIX value");(next.fixes[k]??={})[fix]=x.value}
+ (next.directionPolicy[k]??={})[c]={kind:x.kind,locked:!!x.locked,source:x.userEdited?"user":"ai"};continue;
+ }
+ if(!["preset","auto","custom","inherit"].includes(x.kind)||k==="global"&&x.kind==="inherit")throw Error("Invalid mode");
   const p=x.kind==="preset"?catalogEntry(catalog,x.key,c,x.id):null;
   if(p&&(Number(state.hops)===1&&(p.multi_hop||p.multi_hop_only)))throw Error("Multi-hop preset requires multiple hops");
   if(x.kind==="custom"&&(!String(x.text||"").trim()||x.text.length>800))throw Error("Custom direction required (max 800 chars)");
@@ -66,6 +76,6 @@ export function applyDirectionRows(state,items,catalog,record){
  }
  return next;
 }
-export function recommendationPrompt(pool,scope,hops,all){
- return "DIRECTOR RECOMMENDATIONS: consider CAMERA, LIGHT, LENS, STYLE, AMBIENCE, MUSIC independently. Do not force a preset. For each relevant category emit [[DIR:scope|category|preset|EXACT_KEY|short reason]], [[DIR:scope|category|auto||reason]], or [[DIR:scope|category|custom|English direction|reason]]. For a hop use inherit when global already suits. Never invent keys; only use the listed category. No pipes/brackets/newlines in field text. Auto means no forced preset. "+(all?"Plan GLOBAL shared look plus differing camera/acting/sound per Hop 1–"+hops+". Use numeric scope for individual hops.":"Only scope "+scope+".")+" For performance, describe progression in prose and use existing FIX markers for the selected scope only. Do not modify locked fields. Candidates grouped by category:\n"+pool.map(p=>p.category+" | "+p.key+" | "+p.id+" | "+p.label+" | "+String(p.rule||"").slice(0,420)).join("\n");
+export function recommendationPrompt(pool,scope,hops,all,fixes={}){
+ return "DIRECTOR RECOMMENDATIONS: consider CAMERA, LIGHT, LENS, STYLE, AMBIENCE, MUSIC independently. Do not force a preset. For each relevant category emit [[DIR:scope|category|preset|EXACT_KEY|short reason]], [[DIR:scope|category|auto||reason]], or [[DIR:scope|category|custom|English direction|reason]]. For a hop use inherit when global already suits. Never invent keys; only use the listed category. No pipes/brackets/newlines in field text. Auto means no forced preset. "+(all?"Plan GLOBAL shared look plus differing camera/acting/sound per Hop 1–"+hops+". Use numeric scope for individual hops.":"Only scope "+scope+".")+" For performance emit [[PERF:scope|fix|value|reason]] using valid values "+JSON.stringify(fixes)+". For multi-hop, vary motion, energy, expression and sound where appropriate; preserve physical continuity. Use the user's chat language. Do not modify locked fields. Candidates grouped by category:\n"+pool.map(p=>p.category+" | "+p.key+" | "+p.id+" | "+p.label+" | "+String(p.rule||"").slice(0,420)).join("\n");
 }
