@@ -492,6 +492,7 @@ export function mountR2(node) {
                 hopCount:()=>shots().length||Math.max(1,Number(widgetByName(node,"chains")?.value)||1),
                 onWritten:writerWritten,
                 onScopeChanged:()=>{if(tab==="director_assist")syncSharedTools();},
+                nativeTools:{read:()=>standard.directorRead(),busy:()=>standard.isWriterBusy(),stage:(expected,draft)=>{standard.stageDirectorDraft(expected,draft);setTab('standard');},mv:()=>setTab('studio')},
                 onRestore:(old)=>{
                     for(const key of ["shot_plan","ref_plan","master_audio_file","master_audio_start_s"]){
                         const w=widgetByName(node,key);
@@ -563,6 +564,7 @@ export function mountR2(node) {
     paneEls.swap.appendChild(swap.root);
 
     const standard = createStandardWriter(node, {
+        directorBusy:()=>!!directorAssistPane?.isBusy?.(),
         onWritten: (_text, meta) => {
             if (meta && Number.isFinite(meta.hopIndex) && meta.hopIndex >= 0) {
                 active = meta.hopIndex;

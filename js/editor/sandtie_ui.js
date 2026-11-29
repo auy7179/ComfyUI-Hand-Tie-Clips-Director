@@ -2830,7 +2830,20 @@ function createSandTieCore(node, {
         });
     }
 
+    function directorRead(){
+        return {flavors:JSON.parse(JSON.stringify(flavors)),catalog:Object.fromEntries(ALL_DIAL_KEYS.map(k=>[k,(dialControllers[k]?.getItems()||[]).map(p=>({id:p.id,multi_hop_only:!!p.multi_hop_only}))])),duration:getDurationLabel(),aspect:getAspect(),brief:briefEl.value,plan:planBox.value,block:blockBox.value};
+    }
     return {
+        directorRead,
+        stageDirectorDraft(expected,draft){
+            if(isBusy())throw Error('STANDARD Writer busy');
+            if(JSON.stringify(directorRead())!==JSON.stringify(expected))throw Error('STANDARD changed; generate a fresh preview');
+            if(!draft||typeof draft.block!=='string'||!draft.block.trim())throw Error('No Native preview');
+            pushUndoSnapshot();
+            // Only stage text in the editor. No prompt widget, plan, refs or native dials are changed.
+            briefEl.value=draft.brief;planBox.value=draft.plan;blockBox.value=draft.block;saveDraft();updateTelemetry();
+            say('Director preview staged. Review and Accept manually. Native dials unchanged.','hint');
+        },
         // Move the actual native server controls, preserving their listeners, configuration and status.
         attachSharedWriter(host) {
             if (!host || host.contains(writerModeSel)) return;

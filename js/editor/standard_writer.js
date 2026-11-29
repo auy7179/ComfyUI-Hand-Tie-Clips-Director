@@ -30,7 +30,7 @@ function commit(node, w, value) {
     }
 }
 
-export function createStandardWriter(node, { onWritten } = {}) {
+export function createStandardWriter(node, { onWritten, directorBusy=()=>false } = {}) {
     const root = el("details", "h3e-section h3e-writer h3e-standard");
     const sum = el("summary", null);
     sum.appendChild(el("span", "h3e-title", "STANDARD"));
@@ -238,7 +238,7 @@ export function createStandardWriter(node, { onWritten } = {}) {
                 voiceFiles,
                 previousHopContext,
                 setBusyState,
-                isBusy: () => busy,
+                isBusy: () => busy||directorBusy(),
                 onRefsChanged: () => renderMode(),
                 onDialsChanged: () => syncButtons(),
             });
@@ -269,7 +269,7 @@ export function createStandardWriter(node, { onWritten } = {}) {
     }
 
     async function run(stage) {
-        if (busy) return;
+        if (busy||directorBusy()) return;
         if (personal && personal.usePersonalEngine()) {
             return personal.runPersonal(stage, false);
         }
@@ -436,5 +436,5 @@ export function createStandardWriter(node, { onWritten } = {}) {
     });
 
     render();
-    return { root, render, attachSharedWriter(host){sharedWriterHost=host;personal?.attachSharedWriter?.(host);},refreshSharedWriter(){personal?.refreshStatus?.(false);},isWriterBusy:()=>busy };
+    return { root, render, attachSharedWriter(host){sharedWriterHost=host;personal?.attachSharedWriter?.(host);},refreshSharedWriter(){personal?.refreshStatus?.(false);},isWriterBusy:()=>busy,directorRead(){if(!personal?.directorRead)throw Error('STANDARD is loading');return personal.directorRead();},stageDirectorDraft(expected,draft){if(!personal?.stageDirectorDraft)throw Error('STANDARD is loading');return personal.stageDirectorDraft(expected,draft);} };
 }
