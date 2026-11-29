@@ -9,3 +9,5 @@ __pycache__/
 *.pem
 *.key
 *.log
+
+/DIRECTOR_GIT_DEPLOY.json
