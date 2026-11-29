@@ -212,16 +212,18 @@ export function mountR2(node) {
     sharedCombo.type="button";
     const sharedLabel=el("span","h3st-chips-lbl","");
     const sharedMsg=el("span","h3e-note","");
+    let sharedComboEpoch=0;
     sharedTools.append(sharedLabel,sharedCombo,sharedMsg);root.appendChild(sharedTools);
     sharedCombo.addEventListener("click",async()=>{
-      const target=tab;sharedMsg.textContent="";
+      const target=tab, token=++sharedComboEpoch;sharedMsg.textContent="";
+      const valid=()=>root.isConnected&&!collapsed&&tab===target&&sharedComboEpoch===token;
       try{
-        if(target==="director_assist"){if(!directorAssistPane?.openCombo)throw Error("AI Assist is loading");await directorAssistPane.openCombo(()=>tab===target)}
-        else if(target==="standard"){const bridge=window.__h3Director23;if(!bridge?.openStandardCombos)throw Error("Companion is loading");await bridge.openStandardCombos(node,()=>tab===target)}
+        if(target==="director_assist"){if(!directorAssistPane?.openCombo)throw Error("AI Assist is loading");await directorAssistPane.openCombo(valid)}
+        else if(target==="standard"){const bridge=window.__h3Director23;if(!bridge?.openStandardCombos)throw Error("Companion is loading");await bridge.openStandardCombos(node,valid)}
       }catch(e){sharedMsg.textContent=String(e.message||e)}
     });
     function syncSharedTools(){
-      const visible=tab==="standard"||tab==="director_assist";
+      const visible=!collapsed&&(tab==="standard"||tab==="director_assist");
       sharedTools.hidden=!visible;sharedTools.style.display=visible?"flex":"none";
       sharedLabel.textContent=tab==="director_assist"?"AI Assist · current scope":"STANDARD";
       sharedTools.style.background=tab==="director_assist"?"#353044":"";
@@ -609,6 +611,7 @@ export function mountR2(node) {
     function setTab(id, { restore: isRestore = false } = {}) {
         if (!isRestore && collapsed && dockMode === "node") setCollapsed(false);
         if (id !== "timeline") lastTab = id;
+        if(tab!==id)sharedComboEpoch++;
         tab = id;
         node.properties[TAB_PROP] = id === "director_assist" ? "write" : id;
         if (id === "timeline") {
@@ -727,6 +730,7 @@ export function mountR2(node) {
     }
 
     function setCollapsed(on) {
+        if(on)sharedComboEpoch++;
         if (!on && collapsed) {
             collapsed = false;
             node.properties[COLLAPSED_PROP] = false;
@@ -936,6 +940,8 @@ export function mountR2(node) {
     api.addEventListener("promptQueued", onQueued);
     const prevRemoved = node.onRemoved;
     node.onRemoved = function (...args) {
+        sharedComboEpoch++;
+        try { directorAssistPane?.dispose?.(); } catch (_) { /* */ }
         api.removeEventListener("promptQueued", onQueued);
         try { stage.destroy(); } catch (_) { /* */ }
         try { media.destroy?.(); } catch (_) { /* */ }
