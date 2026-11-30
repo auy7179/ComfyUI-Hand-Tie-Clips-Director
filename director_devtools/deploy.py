@@ -127,7 +127,7 @@ def rollback(target):
     print('ROLLBACK OK:',m['old'])
 
 def main():
-    p=argparse.ArgumentParser(); p.add_argument('action',choices=['check','deploy','rollback']); p.add_argument('--branch',choices=['director-dev','director-stable'],default='director-dev'); p.add_argument('--target',default=os.environ.get('DIRECTOR_TARGET',DEFAULT)); p.add_argument('--repo',default=str(Path(__file__).resolve().parent.parent)); a=p.parse_args()
+    p=argparse.ArgumentParser(); p.add_argument('action',choices=['check','deploy','rollback']); p.add_argument('--branch',choices=['director-dev','director-stable','director-preview25-story-first','director-preview3-adaptive-timeline'],default='director-preview3-adaptive-timeline'); p.add_argument('--target',default=os.environ.get('DIRECTOR_TARGET',DEFAULT)); p.add_argument('--repo',default=str(Path(__file__).resolve().parent.parent)); a=p.parse_args()
     repo=Path(a.repo).resolve(); target=Path(a.target).resolve()
     if target.name.lower()!='comfyui-hand-tie-clips-director' or target.parent.name.lower()!='custom_nodes' or not (target/'DIRECTOR_BUILD.json').is_file() or target==repo or target.is_relative_to(repo) or repo.is_relative_to(target): raise ValueError('Select installed Director custom node, separate from Git checkout')
     if a.action=='rollback': rollback(target); return
