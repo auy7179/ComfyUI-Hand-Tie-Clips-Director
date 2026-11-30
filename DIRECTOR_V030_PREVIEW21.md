@@ -1,0 +1,3 @@
+# Preview 2.1
+
+Dedicated director_recommend and director_route stages share Native LLM connection, not Native ASK system or 1800-character limit. Schema and server validation retry malformed replies once; no fabricated Auto fallback. Scoped ordered stack (max six), grouped search, sequence/blend/split and explicit subject tags. WRITE carries explicit subject direction; STANDARD preview refuses explicit subject split and ordered light/lens where native fidelity cannot be guaranteed. Global add/override and explicit max-hop duration grammar. Chat wide cards/resizable. Existing manual tools remain separate; no universal lock or full semantic validation. Browser/LLM/ComfyUI tests still required. No automatic queue. Restart ComfyUI after deploy because backend changed.
