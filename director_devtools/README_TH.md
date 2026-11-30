@@ -16,6 +16,12 @@ DEPLOY_STABLE.cmd ใช้ remote-tracking director-stable จาก fetch ล�
 
 ## Preview 3 Alpha
 
-`CHECK_VERSION.cmd` และ `DEPLOY_DEV.cmd` บน branch นี้ชี้ไปที่ `origin/director-preview3-adaptive-timeline` โดยตรง ไม่ใช่ director-dev; ต้อง Fetch/Pull ใน GitHub Desktop ก่อนรัน ตัว deploy อ่าน committed remote-tracking ref ไม่ใช่ working tree. หากมี Local drift ให้หยุดและตรวจไฟล์ก่อน ห้าม discard หรือ force โดยอัตโนมัติ. `ROLLBACK.cmd` ใช้คืน deployment ล่าสุดจาก backup เดิม. Manifest แสดง `0.3.0-dev-preview3-alpha` และยังต้อง integration test.
+`CHECK_VERSION.cmd` และ `DEPLOY_DEV.cmd` บน branch นี้ชี้ไปที่ `origin/director-preview3-adaptive-timeline` โดยตรง ไม่ใช่ director-dev; ต้อง Fetch/Pull ใน GitHub Desktop ก่อนรัน ตัว deploy อ่าน committed remote-tracking ref ไม่ใช่ working tree. หากมี Local drift ให้หยุดและตรวจไฟล์ก่อน ห้าม discard หรือ force โดยอัตโนมัติ. `ROLLBACK.cmd` ใช้คืน deployment ล่าสุดจาก backup เดิม. Baseline manifest เคยแสดง `0.3.0-dev-preview3-alpha` และยังต้อง integration test.
 
 ก่อนทดสอบ Adaptive Timeline สามารถรัน `node director_devtools/test_adaptive_timeline.mjs` (ต้องมี Node.js) และ `python director_devtools/test_adaptive_timeline.py` จาก root ของ clone. การผ่าน test ไม่ได้ยืนยันผล Render จริง.
+
+## Preview 3.0.1 — Ref Plan Preview (increment A)
+
+Thai/EN explicit Max Hop parser และ AI Ref suggestion ราย Hop หลัง Approve Story & Direction ผ่าน Native Writer connection (stage director_refs). เฉพาะ Motion Context ไม่มี master audio. กด Plan REFS ใน AI ASSIST. Card แสดง tags ตามลำดับ, presence, join, voice intent และ missing assets; Copy หรือ Keep Native. **ยังไม่ Apply อัตโนมัติ** ไม่เปลี่ยน SCRIPT/REFS/RefMod/เสียง/Cache, ไม่เปิด allowRefRewrite, ไม่เปลี่ยน pin/cut. Metadata ไม่รับประกันไฟล์โหลดจริงหรือภาพตรง; voice risk ต้องแก้ก่อน safe apply. Dynamic Hop count, approval/apply/undo, Voice Guardian, scene-aware Guardian, exact timing และ runtime tests ยัง pending.
+
+เพิ่ม tests `node director_devtools/test_timing_intent301.mjs`, `node director_devtools/test_ref_plan_preview.mjs`, `python director_devtools/test_ref_plan_preview.py`. CHECK_VERSION/DEPLOY_DEV branch เดิม; backup/rollback เดิมไม่เปลี่ยน. Manifest `0.3.1-dev-preview3.0.1-ref-plan-preview` เป็น integration preview เท่านั้น.

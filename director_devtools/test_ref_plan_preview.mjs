@@ -1,0 +1,14 @@
+import {readFile} from 'node:fs/promises';
+const r=await import('data:text/javascript;base64,'+Buffer.from(await readFile(new URL('../js/director/reference_plan.js',import.meta.url))).toString('base64'));
+let n=0;const check=(x,l)=>{if(!x)throw Error(l);n++};const reject=(f,l)=>{let b=false;try{f()}catch{b=true}check(b,l)};
+const inv=[{tag:'jay',type:'identity',subject:1,configured:true,source:'refmod',voice:true},{tag:'jacket',type:'wardrobe',subject:1,configured:true},{tag:'boot',type:'product',configured:false}];
+const h=(hop,extra={})=>({hop,sceneId:'street',joinIntent:hop===1?'start':'continuous',subjectsPresent:['jay'],subjectsAbsent:[],subjectsUnknown:[],visualTags:['jay','jacket'],voiceIntent:'silent',faceReentry:false,reason:'keep identity',...extra});
+const p={hops:[h(1),h(2,{faceReentry:true}),h(3,{sceneId:'studio',joinIntent:'cut',subjectsPresent:[],subjectsAbsent:['jay'],visualTags:[]})],missingAssets:['dedicated boot plate']};
+check(r.validateRefPreview(p,inv,3).hops[2].visualTags.length===0,'person-free hero');
+check(r.validateRefPreview(p,inv,3)!==p,'copy');
+check(r.referenceReviewWarnings(p,inv).some(x=>x.includes('voice coupling risk')),'voice risk visible');
+check(r.referenceReviewWarnings(p,inv).some(x=>x.includes('restart not applied')),'cut disclaimer');
+for(const [extra,label] of [[{visualTags:['invented']},'unknown'],[{visualTags:['boot']},'unconfigured'],[{visualTags:['jay','jay']},'duplicate'],[{subjectsAbsent:['jay']},'overlap'],[{subjectsPresent:[]},'missing presence'],[{joinIntent:'cut'},'first join']])reject(()=>r.validateRefPreview({...p,hops:[h(1,extra),...p.hops.slice(1)]},inv,3),label);
+reject(()=>r.validateRefPreview({...p,missingAssets:['@new_product']},inv,3),'no invented tag');
+reject(()=>r.validateRefPreview(p,inv,2),'count');
+console.log('PASS '+n+' reference-preview assertions');
