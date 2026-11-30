@@ -1323,7 +1323,8 @@ def register():
 
         async def complete_fn(messages, schema=None):
             nonlocal _plan_calls
-            _temp = min(1.2, float(conn["temperature"]) + 0.1 * _plan_calls)
+            _temp = (min(0.3,max(0.0,float(conn["temperature"]))) if stage in ("director_recommend","director_route")
+                     else min(1.2,float(conn["temperature"]) + 0.1 * _plan_calls))
             _plan_calls += 1
             try:
                 return await _llm.complete(

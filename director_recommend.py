@@ -201,6 +201,14 @@ async def recommend(brief, *, complete_fn, payload, thread, hops, route=False):
     if not route and not pool:
         return {"ok":False,"error":"Catalog empty; reload presets"}
     scopes = allowed if payload.get("all") is True and scope=="global" else [scope]
+    if not route and payload.get("protocol")=="tools-v1":
+        if __package__:
+            from . import director_tool_registry as registry
+        else:
+            import director_tool_registry as registry
+        return await registry.recommend_tools(brief,complete_fn=complete_fn,payload=payload,thread=thread,
+            hops=hops,scopes=scopes,candidates=candidates,pool=pool,categories=categories,subjects=subjects,
+            inventory=inventory,fixes=FIX,validate=validate,parse=parse,raw_record=raw_record,manual_only=MANUAL_ONLY)
     batches = [scopes[i:i+4] for i in range(0,len(scopes),4)] if not route else [scopes]
     combined, summaries, attempts = [], [], 0
     trace, warnings, omitted = [], [], []
