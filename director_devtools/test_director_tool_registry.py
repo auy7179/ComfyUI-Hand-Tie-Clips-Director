@@ -77,6 +77,7 @@ async def main():
     check(next(r for r in out["director_directions"] if r["category"]=="camera")["keys"]==["cam5"])
     tools=calls[1][1]["properties"]["selections"]["items"]["properties"]["tools"]["items"]["enum"]
     check(all(x.startswith("LIGHT_") for x in tools) and "LIGHT_01" in tools)
+    check(calls[1][1]["properties"]["selections"]["items"]["properties"]["scope"]["enum"]==["2"])
     check('"required_pairs": [["2", "light"]]' in calls[1][0][-1]["content"])
     check(out["director_trace"][0]["protocol"]=="tools-v1")
     out,_=await run([reply(selection("global","CAM_01"),selection("1","LIGHT_01"),
@@ -84,6 +85,7 @@ async def main():
     check(out["ok"] and out["director_failed_pairs"]==[["2","light"]] and len(out["warnings"])==1)
     out,_=await run([reply(selection("2","LIGHT_01"),selection("1","CAM_01"))],{"retry_pairs":[["2","light"]]})
     check(out["ok"] and len(out["director_directions"])==1 and out["director_directions"][0]["scope"]=="2")
+    check(not out["director_partial"] and out["attempts"]==1 and not out["warnings"])
     out,_=await run([reply(selection("global","CAM_01"),selection("global","LIGHT_01"))])
     check(out["ok"] and not out["director_partial"] and out["attempts"]==1)
     out,_=await run(["not JSON",reply(selection("global","CAM_01"),selection("global","LIGHT_01"))])

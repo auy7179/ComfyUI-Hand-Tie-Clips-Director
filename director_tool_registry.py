@@ -104,6 +104,7 @@ async def recommend_tools(brief, *, complete_fn, payload, thread, hops, scopes, 
             return {"ok":False,"error":"Invalid retry scope/category pairs"}
         requested = {tuple(p) for p in retry}
         scopes = [s for s in scopes if any(p[0]==s for p in requested)]
+    production_scopes = ["global"]+[str(i) for i in range(1,hops+1)]
     accepted, trace, omitted, warnings = {},[],[],[]
     failed, unmapped, summaries = set(),0,[]
     full = bool(payload.get("full")) and requested is None
@@ -126,7 +127,8 @@ async def recommend_tools(brief, *, complete_fn, payload, thread, hops, scopes, 
                         if any(t["category"]==cat for _,cat in target_pairs)}
             if codes is not None and not codes:
                 break
-            data = {"tools":public_tools(registry,codes),"scopes":batch,"hops":hops,
+            request_scopes = [s for s in batch if target_pairs is None or any(p[0]==s for p in target_pairs)]
+            data = {"tools":public_tools(registry,codes),"scopes":request_scopes,"hops":hops,
                     "subject_tags":subjects,"reference_inventory":inventory[:50],"manual_only":list(manual_only),
                     "recent_conversation":(thread or [])[-6:],
                     "accepted_directions":list(accepted.values()),
@@ -144,7 +146,7 @@ async def recommend_tools(brief, *, complete_fn, payload, thread, hops, scopes, 
                     trace[-1].get("issues",[]) if trace else [],ensure_ascii=False)
             question = str(brief)+"\n"+task+"\nDATA:\n"+json.dumps(data,ensure_ascii=False)
             raw = await complete_fn([{"role":"system","content":system},{"role":"user","content":question}],
-                                    schema=schema_for(registry,batch,subjects,codes))
+                                    schema=schema_for(registry,request_scopes,subjects,codes))
             record = dict(raw_record(raw),scopes=batch,attempt=attempt+1,protocol="tools-v1")
             trace.append(record)
             issues, current_bad, current_unknown = [],set(),0
@@ -159,9 +161,14 @@ async def recommend_tools(brief, *, complete_fn, payload, thread, hops, scopes, 
                     summary=reply["summary"][:2400]
                 prior_invalid_json=False
                 for i,selection in enumerate(selections):
-                    pair = infer_pair(selection,registry,batch)
+                    pair = infer_pair(selection,registry,production_scopes)
+                    if target_pairs is not None and pair and pair not in target_pairs:
+                        issues.append({"index":i,"pair":list(pair),"error":"Outside requested retry targets; ignored","row":selection,"ignored":True})
+                        continue
+                    if pair and pair[0] not in request_scopes:
+                        pair=None
                     try:
-                        row = decode(selection,registry,batch,subjects,pool,validate)
+                        row = decode(selection,registry,request_scopes,subjects,pool,validate)
                         pair = (row["scope"],row["category"])
                         if pair in accepted:
                             # Keep previously accepted rows even when the retry repeats them.

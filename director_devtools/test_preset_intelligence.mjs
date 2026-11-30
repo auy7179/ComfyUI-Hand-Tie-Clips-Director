@@ -40,4 +40,13 @@ check(!api.shortlist(protectedPool,'horror',{policy}).some(p=>['character','ward
 check(api.manualOnly('fix:steering')&&api.manualOnly('accent')&&!api.manualOnly('camera'),'manual protected policy');
 check(api.recommendationPolicy('ฉากต่อสู้',[]).categories.includes('combat'),'conditional combat');
 check(api.compactReason({reason:'warm light',reasonStale:true}).includes('User override'),'stale reason');
+const retryCard={directions:[{scope:"1",category:"camera",locked:true}],directionFailed:[["2","light"],["2","light"],["3","fix:expression"]],directionUnmapped:1};
+const requested=api.unresolvedDirectionPairs(retryCard.directionFailed,retryCard.directions);
+check(requested.length===2,"dedup repair pairs");
+const merged=api.mergeDirectionRetry(retryCard,[{scope:"2",category:"light"}],requested,{director_failed_pairs:[["3","fix:expression"]]});
+check(merged.directions.length===2&&merged.directions[0].locked&&retryCard.directions.length===1,"preserve prior card rows");
+check(merged.directionFailed.length===1&&merged.directionUnmapped===1&&merged.directionPartial,"unresolved warnings preserved");
+rejects(()=>api.mergeDirectionRetry(retryCard,[{scope:"1",category:"camera"}],requested,{}),"reject existing row overwrite");
+const retained=api.protectedControlStatus({presets:{global:[{category:"wardrobe"}]},fixes:{global:{talk_mode:"Auto",pov:"Off",steering:"All 50"},2:{link_prev_hop:"On"}}});
+check(retained.defaults.length===2&&retained.changed.length===3,"classify technical values");
 console.log('PASS '+count+' preset assertions');
