@@ -63,6 +63,25 @@ def blob(repo, rev, name):
 def commit(repo, ref):
     return git(repo,'rev-parse','--verify',ref+'^{commit}').decode().strip()
 
+def changed_names(repo, old, new):
+    return set(filter(None,git(repo,'diff','--no-renames','--name-only','-z',old,new).decode('utf-8').split('\0')))
+
+def managed_names(repo, old, new):
+    # Validate unchanged Director-managed overlay paths too. Native baseline
+    # files outside this set, private settings and data are not managed here.
+    return sorted(changed_names(repo,BASE,old) | changed_names(repo,BASE,new) | changed_names(repo,old,new))
+
+def inspect_managed(repo,target,old,new,initial=False):
+    checked={}; changes={}; skipped=[]
+    for name in managed_names(repo,old,new):
+        if not allowed(name): skipped.append(name); continue
+        before=read(safe(target,name)); expected=blob(repo,old,name); after=blob(repo,new,name)
+        if name=='DIRECTOR_VERSION.json' and before is None and initial: expected=None
+        if not equal(before,expected): raise ValueError('Local drift; no files changed: '+name)
+        checked[name]=before
+        if not equal(expected,after): changes[name]=(before,after)
+    return checked,changes,skipped
+
 def deploy(repo, target, branch, apply=False):
     sp = safe(target,STATE); old_state = read(sp)
     state = json.loads(old_state) if old_state else {}
@@ -70,15 +89,8 @@ def deploy(repo, target, branch, apply=False):
     if not old_state:
         legacy = json.loads(safe(target,'DIRECTOR_BUILD.json').read_bytes())
         if legacy.get('workspace_update') != '0.2.3-beta4.1-hf1.2': raise ValueError('Initial target must be installed HF1.2')
-    names = git(repo,'diff','--no-renames','--name-only','-z',old,new).decode('utf-8').split('\0')
-    changes = {}; skipped = []
-    for name in filter(None,names):
-        if not allowed(name): skipped.append(name); continue
-        path = safe(target,name); before=read(path); expected=blob(repo,old,name); after=blob(repo,new,name)
-        if name=='DIRECTOR_VERSION.json' and before is None and not old_state: expected=None
-        if not equal(before,expected): raise ValueError('Local drift; no files changed: '+name)
-        if before != after: changes[name]=(before,after)
-    print('From',old,'\nTo  ',new,'\nRuntime files:',len(changes),'\nExcluded:',', '.join(skipped) or '(none)')
+    checked,changes,skipped=inspect_managed(repo,target,old,new,initial=not old_state)
+    print('From',old,'\nTo  ',new,'\nManaged runtime files verified:',len(checked),'\nRuntime files to update:',len(changes),'\nExcluded:',', '.join(skipped) or '(none)')
     for name in changes: print(' ',name)
     if not apply: print('CHECK OK; no files changed'); return
     if old==new: print('Already at requested commit'); return
@@ -94,10 +106,13 @@ def deploy(repo, target, branch, apply=False):
     next_state=json.dumps({'commit':new,'branch':branch,'backup':str(backup)},indent=2).encode()
     manifest['state_before']=sha(old_state); manifest['state_after']=sha(next_state)
     write(backup/'transaction.json',json.dumps(manifest,indent=2).encode())
-    for name,(before,after) in changes.items():
+    for name,before in checked.items():
         if read(safe(target,name))!=before: raise ValueError('Changed during deployment: '+name)
     try:
         for name,(_,after) in changes.items(): write(safe(target,name),after)
+        for name,before in checked.items():
+            expected=changes[name][1] if name in changes else before
+            if read(safe(target,name))!=expected: raise ValueError('Deploy readback mismatch: '+name)
         write(sp,next_state)
     except BaseException:
         for name,(before,_) in changes.items(): write(safe(target,name),before)
@@ -120,6 +135,8 @@ def rollback(target):
     if input('Close ComfyUI. Type ROLLBACK to continue: ')!='ROLLBACK': return
     try:
         for name,(before,_) in changes.items(): write(safe(target,name),before)
+        for name,(before,_) in changes.items():
+            if read(safe(target,name))!=before: raise ValueError('Rollback readback mismatch: '+name)
         write(sp,prev)
     except BaseException:
         for name,(_,after) in changes.items(): write(safe(target,name),after)

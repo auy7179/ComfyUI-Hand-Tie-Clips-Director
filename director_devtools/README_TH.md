@@ -33,3 +33,5 @@ UI overlay only: role/subject/search filters, linked owner and schedule summarie
 ## Stabilization A
 
 Correct Thai half-minute and explicit non-MV intent; master audio retains precedence. Same-Subject identity tags must have consistent presence, client schema exact, configured metadata coverage. Static Native preflight guards explicit-empty restart and incompatible join at draft/apply, reports uncertain media/voice/cache as warnings. No automatic REFS schedule, audio changes, or renderer changes. Run `node director_devtools/test_stabilization_a.mjs`, `node director_devtools/test_native_preflight.mjs`, and `python director_devtools/test_ref_plan_preview.py`.
+
+CHECK now checks unchanged managed Director overlay paths (union of baseline-to-old/new diffs), even for no-op updates; protected/private and unmanaged Native baseline paths are excluded. Deploy and rollback verify byte readback. Full crash-recovery journal and complete unmanaged Native integrity check remain pending. Test: `python director_devtools/test_deploy_managed.py`.
