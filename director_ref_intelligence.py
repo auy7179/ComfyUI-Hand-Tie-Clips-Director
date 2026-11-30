@@ -22,6 +22,8 @@ def inventory_for(register, metadata):
     if not isinstance(metadata,list) or len(metadata)>64:
         raise ValueError("Invalid reference inventory")
     by_tag = {r["tag"]:r for r in register}
+    if len(by_tag)!=len(register):
+        raise ValueError("Duplicate Native register tag")
     seen, out = set(), []
     for m in metadata:
         if not isinstance(m,dict):
@@ -38,6 +40,9 @@ def inventory_for(register, metadata):
                     "source":r.get("source"),"retention":r.get("retention"),"shots":r.get("shots"),
                     "voice":bool(r.get("voice") or m.get("voice")),"locked":bool(m.get("locked")),
                     "description":str(r.get("desc") or "")[:2000]})
+    expected = {r["tag"] for r in register if r.get("file") or r.get("voice")}
+    if not expected.issubset(seen):
+        raise ValueError("Incomplete configured reference inventory")
     return out
 
 def validate_plan(value, inventory, count):
@@ -63,6 +68,13 @@ def validate_plan(value, inventory, count):
         p,a,u=(tags(row[k],identities) for k in ("subjectsPresent","subjectsAbsent","subjectsUnknown"))
         if set(p)|set(a)|set(u)!=identities or len(p)+len(a)+len(u)!=len(identities):
             raise ValueError("Classify every known identity exactly once")
+        states={}
+        for state, group in (("present",p),("absent",a),("unknown",u)):
+            for tag in group:
+                subject=str(next(r["subject"] for r in inventory if r["tag"]==tag))
+                if subject in states and states[subject]!=state:
+                    raise ValueError("Conflicting presence for Subject "+subject)
+                states[subject]=state
         visual=tags(row["visualTags"],allowed)
         if len(visual)>9 or set(visual)&set(a):
             raise ValueError("Too many rows or selected absent identity")
@@ -83,7 +95,7 @@ async def suggest(brief, *, complete_fn, register, metadata, hops):
     inventory=inventory_for(register,metadata)
     system=("Director reference scheduler. Return only schema JSON. Review metadata, not pixels. "
             "Use exact bare registered tags, only configured visual files. Never invent tags. "
-            "Classify each known identity as present, absent or unknown once per Hop. Unknown roles are not identities. "
+            "Classify each known identity as present, absent or unknown once per Hop. All identity tags with the same subject number MUST share the same presence, even when only one plate is selected. Unknown roles are not identities. "
             "Select ordered visual references: identity where visible/re-entering; wardrobe for its wearer; "
             "dedicated product plate for product detail; background for new location where needed. "
             "Do not add absent identity or blindly repeat all references. Respect manual locks and explain uncertainty. "

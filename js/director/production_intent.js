@@ -9,9 +9,10 @@ export function readDuration(text){
  const prefix="(?:(?:แต่ละ\\s*hop|hop\\s*ละ|ต่อ\\s*hop)\\s*(?:ไม่เกิน|สูงสุด)|(?:each|per)\\s*hop\\s*(?:max(?:imum)?|at most|no more than|not exceed(?:ing)?)|(?:max(?:imum)?|at most)\\s*per\\s*hop)";
  const suffix="(?:ไม่เกิน|สูงสุด|at most|no more than|not exceed(?:ing)?)\\s*";
  const caps=new RegExp(prefix+"[\\s:]*"+number+"\\s*"+unit+"|"+suffix+number+"\\s*"+unit+"\\s*(?:ต่อ\\s*hop|(?:per|each)\\s*hop|/\\s*hop)","gi");
+ if(/\d+\.\d+\s*นาที\s*ครึ่ง/.test(t))return {ambiguous:true,source:t,reason:"Specify one total duration."};
  const capMatch=[...t.matchAll(caps)];
  const cap=capMatch.length===1?Number(capMatch[0][1]??capMatch[0][2]):null;
- const cleaned=t.replace(caps,"");
+ const cleaned=t.replace(caps,"").replace(/(\d+)\s*นาที\s*ครึ่ง/g,(_,n)=>String(Number(n)*60+30)+" วินาที");
  const matches=[...cleaned.matchAll(/(\d+(?:\.\d+)?)\s*(วินาที|นาที|วิ(?!ธี|ชา|ว)|minutes?\b|mins?\b|seconds?\b|secs?\b|s\b)/gi)];
  if(!matches.length)return capMatch.length?{ambiguous:true,source:t,reason:"Specify the total duration as well as Max Hop."}:null;
  const values=matches.map(m=>Number(m[1])*(/^(?:นาที|min)/i.test(m[2])?60:1));

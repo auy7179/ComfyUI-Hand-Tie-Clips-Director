@@ -31,6 +31,12 @@ class RefTests(unittest.TestCase):
         result=asyncio.run(m.suggest("test",complete_fn=complete,register=self.register,metadata=self.meta,hops=1))
         self.assertTrue(result["ok"])
         self.assertEqual(result["attempts"],2)
+    def test_subject_consistency(self):
+        inv=self.inv+[{"tag":"body","subject":1,"type":"identity","configured":True}]
+        with self.assertRaises(ValueError): m.validate_plan(self.plan(subjectsAbsent=["body"]),inv,1)
+        self.assertEqual(m.validate_plan(self.plan(subjectsPresent=["jay","body"]),inv,1)["hops"][0]["visualTags"],["jay","coat"])
+    def test_incomplete_inventory(self):
+        with self.assertRaises(ValueError): m.inventory_for(self.register,self.meta[:1])
     def test_bad_inventory(self):
         with self.assertRaises(ValueError): m.inventory_for(self.register,[{"tag":"fake"}])
 if __name__=="__main__": unittest.main()

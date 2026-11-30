@@ -25,8 +25,11 @@ export function chooseRoute(answer,context){
  const markers=[...String(answer||"").matchAll(/\[\[ROUTE:([^\]\r\n]+)\]\]/g)].map(m=>m[1]);
  const suggested=markers.length===1&&Object.hasOwn(ROUTES,markers[0])?markers[0]:null;
  const text=String(context.brief||"")+" "+String(context.message||"");
+ const noMv=/(?:ไม่(?:ต้องการ|ต้อง|เอา|ใช่|ทำ|อยากทำ)(?:เป็น)?\s*(?:MV\b|เอ็มวี|มิวสิควิดีโอ|music[ -]video)|\b(?:no|not(?:\s+a)?|without)\s+(?:MV\b|music[ -]video))/i.test(text);
  let route=suggested||((hops>1)?"write":"standard"), reason=suggested?"AI recommendation":"Conservative fallback; no valid route marker";
- if(context.song||/\b(?:music video|music-video|MV)\b|เอ็มวี|มิวสิควิดีโอ/i.test(text)){route="mv";reason="Music workflow requires MV review";}
+ if(context.song){route="mv";reason="Master audio requires MV review";}
+ else if(!noMv&&/\b(?:music video|music-video|MV)\b|เอ็มวี|มิวสิควิดีโอ/i.test(text)){route="mv";reason="Music workflow requires MV review";}
+ else if(noMv&&route==="mv"){route=hops>1?"write":"standard";reason="Explicit non-MV intent; review normal production route";}
  else if(/\b(?:one[- ]take|long[- ]take|continuous|single uninterrupted take)\b|คลิปยาวต่อเนื่อง|ลองเทค|ช็อตยาวต่อเนื่อง/i.test(text)&&hops>1){route="continuous";reason="Continuous multi-hop brief";}
  else if(hops>1&&route==="standard"){route="write";reason="STANDARD supports a single hop per request";}
  else if(hops===1&&route==="continuous"){route="standard";reason="One-hop continuous clip; use STANDARD single clip";}

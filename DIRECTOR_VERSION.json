@@ -1,5 +1,5 @@
 {
-  "version": "0.3.1-dev-preview3.0.1-refs-workspace",
+  "version": "0.3.1-dev-stabilization-a",
   "upstream_commit": "f8ed819583df839167f43dc30a8abb67d20e06be",
   "status": "integration-test-required"
 }
