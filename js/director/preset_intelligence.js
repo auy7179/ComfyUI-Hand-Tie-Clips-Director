@@ -66,12 +66,13 @@ export function applyDirectionRows(state,items,catalog,record,fixes={}){
  (next.directionPolicy[k]??={})[c]={kind:x.kind,locked:!!x.locked,source:x.userEdited?"user":"ai"};continue;
  }
  if(!["preset","auto","custom","inherit"].includes(x.kind)||k==="global"&&x.kind==="inherit")throw Error("Invalid mode");
-  const stack=x.kind==="preset"?(x.items?.length?x.items:[{key:x.key,id:x.id}]):[];
+  const stack=x.kind==="preset"?(Array.isArray(x.items)?x.items:[{key:x.key,id:x.id}]):[];
   const ps=stack.map(i=>catalogEntry(catalog,i.key,c,i.id));if(x.kind==="preset"&&!ps.length)throw Error("Empty preset stack");
   if(ps.some(p=>Number(state.hops)===1&&(p.multi_hop||p.multi_hop_only)))throw Error("Multi-hop preset requires multiple hops");
   if(new Set(ps.map(p=>p.key)).size!==ps.length||ps.length>6)throw Error("Invalid stack");
   if(x.kind==="preset"&&x.mode==="split"&&(!["wardrobe","character","combat"].includes(c)||x.inheritance==="add"||stack.some(i=>!i.subject)||new Set(stack.map(i=>i.subject)).size!==stack.length))throw Error("Invalid split assignment");
   if(x.kind==="custom"&&(!String(x.text||"").trim()||x.text.length>800))throw Error("Custom direction required (max 800 chars)");
+  if(x.kind==="preset"&&k!=="global"&&x.inheritance==="add"&&(next.dialModes.global?.[c]==="split"||next.directionPolicy.global?.[c]?.kind==="custom"))throw Error("Use Override for global split/custom directions");
   next.presets[k]=(next.presets[k]||[]).filter(p=>p.category!==c);
   for(let i=0;i<ps.length;i++)next.presets[k].push({...record(ps[i],x.locked?"Enforce":"Suggest"),directorSubject:x.mode==="split"?stack[i].subject||"":""});
   (next.directionPolicy[k]??={})[c]={kind:x.kind==="preset"?(k!=="global"&&x.inheritance==="add"?"add":"override"):x.kind,text:x.kind==="custom"?x.text:"",locked:!!x.locked,source:x.userEdited?"user":"ai"};

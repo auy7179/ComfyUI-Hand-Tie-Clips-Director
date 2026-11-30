@@ -9,4 +9,10 @@ const t=m.approveTiming(m.readDuration("20 วิ"),opts[0]);check(m.timingFor({
 check(m.enforcePlanTiming({shots:[{beat:"A"},{beat:"B"}]},t).shots.every(x=>x.duration==="10 s"),"explicit durations");reject(()=>m.enforcePlanTiming({shots:[{duration:"5 s"},{}]},t),"wrong duration");reject(()=>m.enforcePlanTiming({shots:[{}]},t),"wrong count");reject(()=>m.validateProposalTiming({shots:{count:1}},t),"wrong proposal");m.validateProposalTiming({shots:{count:2}},t);count++;
 check(router.chooseRoute("[[ROUTE:standard]]",{hops:1,existingShots:0,duration:"20 s",nativeDuration:"10 s"}).route==="write","native duration mismatch");
 
+const cap=m.readDuration("ความยาวรวม 30 วินาที แบ่ง Hop ละไม่เกิน 12 วินาที");
+check(cap.target===30&&cap.maxHop===12&&!cap.ambiguous,"Thai cap");
+const capOpts=m.durationOptions(cap.target,"10 s",cap.maxHop);
+check(capOpts[0].hops===3&&capOpts.every(x=>parseInt(x.label)<=12),"cap options");
+reject(()=>m.approveTiming(cap,{hops:2,label:"15 s"}),"reject above cap");
+check(router.chooseRoute("[[ROUTE:standard]]",{hops:1,existingShots:0,requiresWrite:true}).route==="write","subject/phase guard");
 console.log('PASS '+count+' production timing assertions');

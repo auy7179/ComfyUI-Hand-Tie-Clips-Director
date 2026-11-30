@@ -20,4 +20,17 @@ const perfState=api.applyDirectionRows({...updated,fixes:{global:{energy:'Calm'}
 check(perfState.fixes['1'].motion==='Slow'&&perfState.fixes['3'].motion==='Freeze'&&perfState.fixes.global.energy==='Calm','scoped FIX isolation');
 rejects(()=>api.applyDirectionRows({...updated,directionPolicy:{'1':{'fix:motion':{locked:true}}}},[performance[0]],short,p=>p,perf),'performance lock');
 
+const stackPool=[{key:"five",id:"5",category:"camera"},{key:"one",id:"1",category:"camera"},{key:"four",id:"4",category:"camera"},{key:"coat",id:"a",category:"wardrobe"},{key:"shirt",id:"b",category:"wardrobe"}];
+const structured={scope:"2",category:"camera",kind:"preset",keys:["five","one","four"],mode:"sequence",subjects:[],reason:"camera progression",text:"",value:""};
+const stack=api.parseStructuredDirections([structured],stackPool,3,"global",true,{});
+const stackResult=api.applyDirectionRows({hops:3},stack,stackPool,p=>p);
+check(stackResult.presets["2"].map(p=>p.id).join()==="5,1,4"&&stackResult.dialModes["2"].camera==="sequence","ordered camera stack");
+rejects(()=>api.applyDirectionRows({hops:3},[{...stack[0],items:[]}],stackPool,p=>p),"empty stack not resurrected");
+const split=api.parseStructuredDirections([{...structured,category:"wardrobe",keys:["coat","shirt"],mode:"split",subjects:["nont","jay"]}],stackPool,3,"global",true,{},["jay","nont"]);
+const splitResult=api.applyDirectionRows({hops:3},split,stackPool,p=>p);
+check(splitResult.presets["2"][0].directorSubject==="nont"&&splitResult.presets["2"][1].directorSubject==="jay","explicit subject order");
+rejects(()=>api.parseStructuredDirections([{...structured,category:"wardrobe",keys:["coat","shirt"],mode:"split",subjects:["ghost","jay"]}],stackPool,3,"global",true,{},["jay","nont"]),"unknown subject");
+rejects(()=>api.parseStructuredDirections([],stackPool,3,"global",true,{}),"no fake fallback");
+const addResult=api.applyDirectionRows({hops:3,presets:{global:[stackPool[0]]}},[{...stack[0],items:[stack[0].items[1]],inheritance:"add"}],stackPool,p=>p);
+check(api.effectivePresets({...addResult,hops:3},"2").map(p=>p.id).join()==="5,1","global add order");
 console.log('PASS '+count+' preset assertions');

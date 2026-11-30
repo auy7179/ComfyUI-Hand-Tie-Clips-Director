@@ -30,6 +30,7 @@ export function chooseRoute(answer,context){
  else if(/\b(?:one[- ]take|long[- ]take|continuous|single uninterrupted take)\b|คลิปยาวต่อเนื่อง|ลองเทค|ช็อตยาวต่อเนื่อง/i.test(text)&&hops>1){route="continuous";reason="Continuous multi-hop brief";}
  else if(hops>1&&route==="standard"){route="write";reason="STANDARD supports a single hop per request";}
  else if(hops===1&&route==="continuous"){route="standard";reason="One-hop continuous clip; use STANDARD single clip";}
+ if(route==="standard"&&context.requiresWrite){route="write";reason="Explicit subject mapping or ordered lighting/optics requires WRITE";}
  if(route==="standard"&&context.duration&&context.nativeDuration&&context.duration!==context.nativeDuration){route="write";reason="Approved duration differs from Native; WRITE carries explicit per-hop duration without modifying Native defaults";}
  if(route==="standard"&&context.existingShots>1){route="write";reason="Existing multi-hop plan protected; use WRITE or switch to a single-clip project explicitly";}
  return {route,label:ROUTES[route],reason,suggested,hops,tool:route==="standard"?"standard_preview":route==="mv"?"mv_handoff":"write_plan"};
