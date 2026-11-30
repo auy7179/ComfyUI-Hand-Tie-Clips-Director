@@ -6,7 +6,7 @@ const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
 function make(tag,text,cls){const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e}
 function btn(text,fn){const b=make('button',text,'h3e-btn');b.type='button';b.onclick=fn;return b}
 function rowState(node,row){if(!node)return null;let m=states.get(node);if(!m){m=new Map();states.set(node,m)}const tag=row.querySelector('.h3e-tag')?.value?.trim().replace(/^@/,'');if(!tag)return null;return {m,tag}}
-export function collapseRestore(node,row,toggle){const s=rowState(node,row);const c=!!s?.m.get(s.tag);row.classList.toggle('d21-collapsed',c);toggle.textContent=c?'▸':'▾';toggle.setAttribute('aria-expanded',String(!c));}
+export function collapseRestore(node,row,toggle,defaultCollapsed=false){const s=rowState(node,row);const c=s?.m.has(s.tag)?!!s.m.get(s.tag):!!(s&&defaultCollapsed);if(s&&!s.m.has(s.tag))s.m.set(s.tag,c);row.classList.toggle('d21-collapsed',c);toggle.textContent=c?'▸':'▾';toggle.setAttribute('aria-expanded',String(!c));}
 export function collapseSave(node,row,c){const s=rowState(node,row);if(s)s.m.set(s.tag,c)}
 export function collapsePrune(node,tags){const m=states.get(node);if(m)for(const k of m.keys())if(!tags.includes(k))m.delete(k)}
 let panInstalled=false;
