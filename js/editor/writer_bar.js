@@ -1565,6 +1565,7 @@ c.acts.appendChild(button("Accept edit",
     return {
         root,
         restore,
+        isBusy: () => busy || !!pending,
         setBrief(text, { hops: hopVal } = {}) {
             if (text != null) {
                 brief.value = String(text);

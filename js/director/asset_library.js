@@ -57,8 +57,8 @@ export function openAssetLibrary(adapter){
   const owner=E('select');owner.setAttribute('aria-label','Assigned to active character');
   if(requiresOwner(row.type)&&!row.active){
    owner.append(option('','เลือกตัวละคร / Select character'));for(const o of ownerOptions(plan,adapter.profile))owner.append(option(String(o.id),o.label));detail.append(owner);
-  }else detail.append(E('small','',row.type==='identity'?'Use creates a NEW unused Subject. Existing cast will not be replaced.':'Scene asset · no cast binding'));
-  if(row.source==='refmod')detail.append(E('small','','RefMod layout, inherited audio and media slots are resolved by Native.'));
+  }else detail.append(E('small','',row.active?'Active in this workflow · edit binding and schedule in REFS.':row.type==='identity'?'Use creates a NEW unused Subject. Existing cast will not be replaced.':'Scene asset · no cast binding'));
+  if(row.source==='refmod')detail.append(E('small','','RefMod layout, inherited audio and media slots are resolved by Native. Check voice and media in Hop Inspector.'));
   if(row.ambiguous||row.active>1)detail.append(E('small','','Multiple matching records/rows: manage the exact row in Native REFS.'));
   const actions=E('div','dal-actions'),edit=B('Edit profile / แก้ข้อมูล',()=>{if(!busy)adapter.edit(row.item,()=>{if(d.isConnected)void reload()})});
   const use=B(row.active?'Detach / ถอดจาก REFS':'Use in REFS / เพิ่ม',()=>void mutate(row,owner.value,!!row.active));use.disabled=busy||row.ambiguous||row.active>1||(!row.active&&row.type==='auto');
@@ -81,14 +81,14 @@ export function openAssetLibrary(adapter){
    const now=adapter.read();if(Object.keys(before).some(k=>before[k]!==now[k]))throw Error('Native plan changed; review again');
    const fresh=libraryRows(data,adapter.profile,readAssetPlan(now.ref_plan).doc).find(x=>x.key===row.key);
    if(!fresh||itemStamp(fresh)!==itemStamp(row)||fresh.active!==row.active)throw Error('Library asset changed; refresh and review again');
-   const next=remove?buildDetach(now.ref_plan,fresh,now.shot_plan,[now.prompt,now.swap_script].join('\n'),adapter.profile):buildAttach(now.ref_plan,fresh,owner,adapter.profile);
+   const next=remove?buildDetach(now.ref_plan,fresh,now.shot_plan,[now.prompt,now.prompt_prefix,now.swap_script,now.swap_refs].join('\n'),adapter.profile):buildAttach(now.ref_plan,fresh,owner,adapter.profile);
    commitAssetChange(adapter,before,next);items=data;setStatus((remove?'Detached @':'Added @')+next.tag+' · Native REFS updated; review Hop schedule');
   }catch(e){if(d.isConnected)setStatus(String(e.message||e))}
   finally{if(token===seq){busy=false;refresh.disabled=false;draw()}}
  }
  search.oninput=storage.onchange=active.onchange=()=>{page=0;draw()};
  if(adapter.openPreset){for(const [k,t] of [['wardrobe','Wardrobe presets'],['pose','Pose presets'],['style','Style presets']])preset.append(B(t,()=>{if(!busy){d.close();adapter.openPreset(k)}}))}
- preset.append(B('Manage Reference Bible',()=>{if(!busy){d.close();adapter.openBible()}}),B('RefMod Workbench',()=>{if(!busy){d.close();adapter.openRefmod()}}));
+ preset.append(B('STANDARD · Reference Bible',()=>{if(!busy){d.close();adapter.openBible()}}),B('RefMod Workbench',()=>{if(!busy){d.close();adapter.openRefmod()}}));
  for(const ev of ['pointerdown','mousedown','click','dblclick','wheel','keydown','keyup'])d.addEventListener(ev,e=>e.stopPropagation());
  d.addEventListener('close',()=>{seq++;d.remove();if(current===d)current=null},{once:true});document.body.append(d);current=d;d.showModal();void reload();
 }

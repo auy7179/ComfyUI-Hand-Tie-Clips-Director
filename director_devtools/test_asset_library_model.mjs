@@ -35,4 +35,9 @@ reject(()=>m.buildAttach({refs:Array.from({length:9},(_,i)=>({tag:'r'+i,file:i+'
 reject(()=>m.buildAttach({refs:[{tag:'jay',file:'other.png'}]},rows[0],'',profile),'tag collision');
 const u=m.libraryRows([{tag:'u',file:'u.png',role:'subject'}],()=>({type:'auto',profileKnown:true}),base)[0];reject(()=>m.buildAttach(base,u,'',profile),'explicit unknown blocked');
 check(m.itemStamp(rows[0])!==m.itemStamp({...rows[0],type:'wardrobe'}),'role stale');
+reject(()=>m.buildDetach(boot,rows[1],'','<Picture 2>',profile),'direct ordinal unsafe');
+reject(()=>m.buildDetach(boot,rows[1],{shots:[{beat:'<Subject 1> moves'}]},'',profile),'direct subject ordinal unsafe');
+reject(()=>m.buildAttach(base,{...rows[0],item:{...rows[0].item,file:'../bad'}},'',profile),'traversal rejected');
+reject(()=>m.buildAttach(base,{...rows[0],item:{...rows[0].item,file:'/outside'}},'',profile),'absolute refmod path rejected');
+check(m.itemStamp(rows[0])!==m.itemStamp({...rows[0],voice:false}),'voice indicator changes stamp');
 console.log('PASS '+n+' asset library model assertions');

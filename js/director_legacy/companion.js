@@ -714,11 +714,11 @@ async function hf11Catalog(force=false){if(force||!entries.length)await getCatal
 function d303openLibrary(node){
  const widget=k=>node?.widgets?.find(x=>x.name===k);
  const ready=()=>{if(!graphNodes().includes(node)||!widget('ref_plan')||!node._h3R2?.refreshAll)throw Error('Native R2 node unavailable');if(node._h3R2.isProductionWriterBusy?.())throw Error('Writer is busy. Finish or abort before changing REFS.')};
- const read=()=>Object.fromEntries(['ref_plan','shot_plan','prompt','swap_script','master_audio_file','start_image_file','voice_file','voice_2_file','voice_3_file','voice_every_hop','hop_script','pin_mech','duration','render_from','render_through'].map(k=>[k,String(widget(k)?.value??'')]));
+ const read=()=>Object.fromEntries(['ref_plan','shot_plan','prompt','prompt_prefix','swap_script','swap_refs','master_audio_file','start_image_file','voice_file','voice_2_file','voice_3_file','voice_every_hop','hop_script','pin_mech','duration','render_from','render_through'].map(k=>[k,String(widget(k)?.value??'')]));
  const write=raw=>{const w=widget('ref_plan');if(!w)throw Error('Native REFS widget missing');w.value=raw;w.callback?.(raw,node.graph?.canvas,node);node._h3R2.refreshAll();node.graph?.setDirtyCanvas?.(true,true)};
  const profile=r=>{const m=identityRegistry[idKey(r.source||'image',r.file)]||{};return {type:m.asset_type||m.role||'',name:m.asset_name||'',voice:!!m.voice_file,profileKnown:!!m.profile_version}};
  openAssetLibrary({read,write,assertReady:ready,profile,confirm:msg=>window.confirm(msg),
-  load:async()=>{const [items,j]=await Promise.all([d19bible(),readApi(await api.fetchApi('/sandpies_th_en/identity',{cache:'no-store'}))]);if(!j.registry||typeof j.registry!=='object'||Array.isArray(j.registry))throw Error('Asset Profile registry unavailable');identityRegistry=j.registry;return items},
+  load:async()=>{const [items,j]=await Promise.all([d19bible(),api.fetchApi('/sandpies_th_en/identity',{cache:'no-store'}).then(readApi)]);if(!j.registry||typeof j.registry!=='object'||Array.isArray(j.registry))throw Error('Asset Profile registry unavailable');identityRegistry=j.registry;return items},
   thumb:it=>api.apiURL('/h3_ref_chain/sandtie/thumb?file='+encodeURIComponent(it.file)+'&source='+encodeURIComponent(it.source||'image')+'&w=192&v='+encodeURIComponent(it.mtime||1)),
   edit:(it,after)=>d19edit(it,after),openPreset:k=>dsOpenPresets(node,k),openBible:()=>node._h3R2.setTab('standard'),openRefmod:()=>node._h3R2.setTab('refmod')});
 }

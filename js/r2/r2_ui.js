@@ -910,7 +910,7 @@ export function mountR2(node) {
     node._h3R2 = {
         root, portal, script, stage, refRail, refMod: refModPane, media, runPanel, writer, swap, standard,
         setTab, setPreset, setFocus, setCollapsed, setDockMode, refreshAll, hideOwned,
-        isProductionWriterBusy:()=>!!(standard?.isWriterBusy?.()||directorAssistPane?.isBusy?.()),
+        isProductionWriterBusy:()=>!!(standard?.isWriterBusy?.()||directorAssistPane?.isBusy?.()||writer?.isBusy?.()),
     };
     node._h3Editor = {
         refresh: restore,

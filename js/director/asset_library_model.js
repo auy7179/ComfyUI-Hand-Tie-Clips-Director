@@ -47,7 +47,7 @@ export function buildAttach(raw,row,owner,profileFor=()=>({})){
  if(doc.refs.some(r=>r.file&&assetKey(r)===row.key))throw Error('Already active. Edit exact row in REFS.');
  if(doc.refs.length>=9)throw Error('Native register limit: 9 rows. Remove unused rows in REFS.');
  const id=tag(it.tag);if(!/^[A-Za-z0-9_][A-Za-z0-9_-]{0,63}$/.test(id)||doc.refs.some(r=>tag(r.tag)===id))throw Error('Missing or duplicate @tag; edit in Reference Bible');
- const file=str(it.file);if(!file||source(it)==='image'&&/[\\/]/.test(file)||source(it)==='refmod'&&file.replaceAll('\\','/').split('/').some(p=>p==='..'||p==='.'))throw Error('Invalid Native file');
+ const file=str(it.file);if(!file||source(it)==='image'&&(/[\\/]/.test(file)||file==='.'||file==='..')||source(it)==='refmod'&&(/^[\\/]/.test(file)||file.replaceAll('\\','/').split('/').some(p=>!p||p==='..'||p==='.')))throw Error('Invalid Native file');
  let subject=null;
  if(t==='identity'){
   if(legacy)throw Error('Open and save legacy REFS in Native editor before adding character metadata.');
@@ -72,13 +72,13 @@ export function buildAttach(raw,row,owner,profileFor=()=>({})){
 function cited(tagValue,shotRaw,otherText){
  const target=tag(tagValue);
  const has=text=>[...String(text||'').matchAll(/@([A-Za-z0-9_][A-Za-z0-9_-]*)/g)].some(m=>m[1]===target);
- if(has(otherText))return true;
+ if(has(otherText)||/<(?:Picture|Video|Audio|Subject)\s+\d+>/i.test(String(otherText||'')))return true;
  if(!str(shotRaw))return false;
  const p=typeof shotRaw==='string'?JSON.parse(shotRaw):shotRaw,shots=Array.isArray(p)?p:p?.shots;
  if(!Array.isArray(shots))throw Error('Review invalid Native Shot Plan first');
  for(const sh of shots){if(!sh||typeof sh!=='object')throw Error('Invalid Native shot');
   const refs=Array.isArray(sh.refs)?sh.refs:typeof sh.refs==='string'?sh.refs.split(/[\s,]+/):[];
-  if(refs.some(x=>tag(x)===target)||has(sh.beat)||has(sh.prose)||has(JSON.stringify(sh)))return true;
+  if(refs.some(x=>tag(x)===target)||has(JSON.stringify(sh))||/<(?:Picture|Video|Audio|Subject)\s+\d+>/i.test(JSON.stringify(sh)))return true;
  }
  return false;
 }
@@ -87,7 +87,7 @@ export function buildDetach(raw,row,shotRaw='',otherText='',profileFor=()=>({}))
  const found=doc.refs.filter(r=>r.file&&assetKey(r)===row.key);
  if(found.length!==1)throw Error('Select the exact active row in REFS');
  const r=found[0],id=tag(r.tag);
- if(cited(id,shotRaw,otherText))throw Error('@'+id+' is cited in Native script. Review/remove that use in Script first.');
+ if(cited(id,shotRaw,otherText))throw Error('Script cites @'+id+' or direct media/Subject ordinals. Review Script before removing references.');
  const remain=doc.refs.filter(x=>x!==r);
  if(r.subject!=null){
   const linked=remain.filter(x=>String(x.subject)===String(r.subject));
@@ -97,4 +97,4 @@ export function buildDetach(raw,row,shotRaw='',otherText='',profileFor=()=>({}))
  doc.refs=remain;
  return {raw:output(doc,legacy),tag:id};
 }
-export function itemStamp(row){return JSON.stringify([row.key,row.type,row.name,row.tag,row.item, row.ambiguous])}
+export function itemStamp(row){return JSON.stringify([row.key,row.type,row.name,row.tag,row.item,row.known,row.voice,row.ambiguous])}
