@@ -1049,11 +1049,11 @@ def register():
         # second route is a second place for the "no model selected" answer and
         # the unload policy to drift apart.
         stage = str(body.get("stage") or "develop").strip().lower()
-        if stage not in ("ask", "solve", "propose", "develop", "edit", "song"):
+        if stage not in ("ask", "solve", "propose", "develop", "edit", "song", "director_recommend", "director_route"):
             return web.json_response(
                 {"ok": False,
                  "error": f"unknown stage {stage!r}: "
-                          f"ask, solve, propose, develop, edit, song"},
+                          f"ask, solve, propose, develop, edit, song, director_recommend, director_route"},
                 status=400)
         # The conversation. Bounded server-side as well as in the panel: a
         # hand-rolled client that posts a thousand turns gets the last twelve,
@@ -1346,7 +1346,12 @@ def register():
             # ASK comes first: it is the only stage with no special setup at
             # all, so placing it last would bury it under three branches of
             # ceremony it does not need.
-            if stage == "ask":
+            if stage in ("director_recommend", "director_route"):
+                from . import director_recommend as _director_recommend
+                out = await _director_recommend.recommend(
+                    brief, complete_fn=complete_fn, payload=body.get("director_context"),
+                    thread=thread, hops=hops, route=stage == "director_route")
+            elif stage == "ask":
                 out = await _planner.write_ask(
                     brief, complete_fn=complete_fn, thread=thread,
                     proposal=proposal, shot_text=cur_shots,

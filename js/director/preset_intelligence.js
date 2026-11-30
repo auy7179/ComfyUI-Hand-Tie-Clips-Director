@@ -66,16 +66,40 @@ export function applyDirectionRows(state,items,catalog,record,fixes={}){
  (next.directionPolicy[k]??={})[c]={kind:x.kind,locked:!!x.locked,source:x.userEdited?"user":"ai"};continue;
  }
  if(!["preset","auto","custom","inherit"].includes(x.kind)||k==="global"&&x.kind==="inherit")throw Error("Invalid mode");
-  const p=x.kind==="preset"?catalogEntry(catalog,x.key,c,x.id):null;
-  if(p&&(Number(state.hops)===1&&(p.multi_hop||p.multi_hop_only)))throw Error("Multi-hop preset requires multiple hops");
+  const stack=x.kind==="preset"?(x.items?.length?x.items:[{key:x.key,id:x.id}]):[];
+  const ps=stack.map(i=>catalogEntry(catalog,i.key,c,i.id));if(x.kind==="preset"&&!ps.length)throw Error("Empty preset stack");
+  if(ps.some(p=>Number(state.hops)===1&&(p.multi_hop||p.multi_hop_only)))throw Error("Multi-hop preset requires multiple hops");
+  if(new Set(ps.map(p=>p.key)).size!==ps.length||ps.length>6)throw Error("Invalid stack");
+  if(x.mode==="split"&&(!["wardrobe","character","combat"].includes(c)||stack.some(i=>!i.subject)||new Set(stack.map(i=>i.subject)).size!==stack.length))throw Error("Invalid split assignment");
   if(x.kind==="custom"&&(!String(x.text||"").trim()||x.text.length>800))throw Error("Custom direction required (max 800 chars)");
   next.presets[k]=(next.presets[k]||[]).filter(p=>p.category!==c);
-  if(p)next.presets[k].push(record(p,x.locked?"Enforce":"Suggest"));
+  for(let i=0;i<ps.length;i++)next.presets[k].push({...record(ps[i],x.locked?"Enforce":"Suggest"),directorSubject:stack[i].subject||""});
   (next.directionPolicy[k]??={})[c]={kind:x.kind==="preset"?"override":x.kind,text:x.kind==="custom"?x.text:"",locked:!!x.locked,source:x.userEdited?"user":"ai"};
-  if(next.dialModes[k])delete next.dialModes[k][c];
+  if(ps.length)(next.dialModes[k]??={})[c]=["sequence","blend","split"].includes(x.mode)?x.mode:"sequence";else if(next.dialModes[k])delete next.dialModes[k][c];
  }
  return next;
 }
 export function recommendationPrompt(pool,scope,hops,all,fixes={}){
  return "DIRECTOR RECOMMENDATIONS: consider CAMERA, LIGHT, LENS, STYLE, AMBIENCE, MUSIC independently. Do not force a preset. For each relevant category emit [[DIR:scope|category|preset|EXACT_KEY|short reason]], [[DIR:scope|category|auto||reason]], or [[DIR:scope|category|custom|English direction|reason]]. For a hop use inherit when global already suits. Never invent keys; only use the listed category. No pipes/brackets/newlines in field text. Auto means no forced preset. "+(all?"Plan GLOBAL shared look plus differing camera/acting/sound per Hop 1–"+hops+". Use numeric scope for individual hops.":"Only scope "+scope+".")+" For performance emit [[PERF:scope|fix|value|reason]] using valid values "+JSON.stringify(fixes)+". For multi-hop, vary motion, energy, expression and sound where appropriate; preserve physical continuity. Use the user's chat language. Do not modify locked fields. Candidates grouped by category:\n"+pool.map(p=>p.category+" | "+p.key+" | "+p.id+" | "+p.label+" | "+String(p.rule||"").slice(0,420)).join("\n");
+}
+
+export function parseStructuredDirections(rows,pool,hops,scope,all,fixes,subjects=[]){
+ if(!Array.isArray(rows)||!rows.length)throw Error("No validated recommendation returned");
+ const seen=new Set();
+ return rows.map(x=>{
+  if(!x||!(x.scope==="global"||/^[0-9]+$/.test(x.scope)&&+x.scope>=1&&+x.scope<=hops)||(!all&&x.scope!==scope)||seen.has(x.scope+"|"+x.category))throw Error("Invalid recommendation scope");
+  seen.add(x.scope+"|"+x.category);
+  if(typeof x.reason!=="string"||!x.reason.trim())throw Error("Missing recommendation reason");
+  const row={scope:x.scope,category:x.category,kind:x.kind,mode:x.mode,reason:x.reason,enabled:true,locked:false,text:x.text||"",value:x.value||""};
+  if(x.category.startsWith("fix:")){if(x.kind!=="fix"||!fixes[x.category.slice(4)]?.includes(x.value))throw Error("Invalid performance recommendation");return row}
+  if(![...CORE,...OPTIONAL].includes(x.category))throw Error("Invalid recommendation category");
+  if(x.kind==="preset"){
+   if(!Array.isArray(x.keys)||!x.keys.length||x.keys.length>6||new Set(x.keys).size!==x.keys.length||!["sequence","blend","split"].includes(x.mode))throw Error("Invalid preset stack");
+   const tags=x.subjects||[];
+   if(x.mode==="split"&&(!["wardrobe","character","combat"].includes(x.category)||tags.length!==x.keys.length||new Set(tags).size!==tags.length||tags.some(t=>!subjects.includes(t))))throw Error("Invalid subject split");
+   row.items=x.keys.map((key,i)=>{const matches=pool.filter(p=>p.key===key&&p.category===x.category&&!p.metadataOnly);if(matches.length!==1)throw Error("Invalid candidate key");return {key,id:matches[0].id,subject:tags[i]||""}});
+   row.key=row.items[0].key;row.id=row.items[0].id;
+  }else if(!["auto","custom","inherit"].includes(x.kind)||x.scope==="global"&&x.kind==="inherit"||x.kind==="custom"&&(!row.text.trim()||row.text.length>800))throw Error("Invalid fallback");
+  return row;
+ });
 }
