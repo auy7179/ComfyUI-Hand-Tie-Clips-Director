@@ -142,3 +142,17 @@ export function mergeDirectionRetry(card,rows,requested,response){
  if(directionUnmapped)directionWarnings.push(directionUnmapped+" unmapped response row/error(s); use a fresh recommendation for these.");
  return {directions,directionFailed,directionUnmapped,directionWarnings,directionPartial:!!(directionFailed.length||directionUnmapped)};
 }
+
+// Values mirror the Native STANDARD defaults in sandtie_ui.js.
+// This classifies values, not their provenance (user vs legacy AI).
+export function protectedControlStatus(state){
+ const nativeDefaults={talk_mode:"Auto",pov:"Off",steering:"Blocks 0–24 (Voice Safe)",link_prev_hop:"Off",fx_timing:"Delayed mid"};
+ const defaults=[],changed=[];
+ for(const [scope,rows] of Object.entries(state.presets||{}))for(const p of rows||[])if(manualOnly(p.category))changed.push(scope+" · "+p.category);
+ for(const [scope,fixes] of Object.entries(state.fixes||{}))for(const [k,v] of Object.entries(fixes||{})){
+  if(!manualOnly("fix:"+k))continue;
+  const label=scope+" · "+k+" = "+v;
+  (nativeDefaults[k]===v?defaults:changed).push(label);
+ }
+ return {defaults:[...new Set(defaults)],changed:[...new Set(changed)]};
+}
