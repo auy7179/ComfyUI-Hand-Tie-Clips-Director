@@ -1,0 +1,14 @@
+import {readFile} from 'node:fs/promises';
+const m=await import('data:text/javascript;base64,'+Buffer.from(await readFile(new URL('../js/director/native_transaction.js',import.meta.url))).toString('base64'));
+let n=0;const check=(b,l)=>{if(!b)throw Error(l);n++};
+const before={shot_plan:'old',ref_plan:'old refs',master_audio_file:'song',mode:'shots'},expected={...before,shot_plan:'new',ref_plan:'new refs'};
+let live={...before},writes=0;
+const tx=(write,restore=x=>{live={...x}})=>m.transactNative({read:()=>live,before,expected,write,restore});
+const fail=(fn,pattern)=>{try{fn()}catch(e){return pattern.test(e.message)}return false};
+tx(()=>{live={...expected}});check(live.shot_plan==='new','success');
+live={...before};check(fail(()=>tx(()=>{live.shot_plan='new'}),/original state restored/),'partial write rejected');check(live.shot_plan==='old','restored');
+check(fail(()=>tx(()=>{live={...expected,master_audio_file:'changed'}}),/original state restored/),'unapproved audio side effect rejected');
+check(fail(()=>tx(()=>{live.shot_plan='new';throw Error('write failed')},()=>{}),/ROLLBACK NOT VERIFIED/),'failed rollback explicit');
+live={...before,ref_plan:'concurrent'};check(fail(()=>tx(()=>{writes++}),/state changed/)&&writes===0,'stale snapshot does not write');
+check(fail(()=>m.transactNative({read:()=>live,before,expected,write:null,restore:()=>{}}),/unavailable/),'adapter required');
+console.log('PASS '+n+' Native transaction assertions');
