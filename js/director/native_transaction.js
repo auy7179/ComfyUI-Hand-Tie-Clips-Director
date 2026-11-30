@@ -14,3 +14,11 @@ export function transactNative({read,before,expected,write,restore}){
   throw Error('Native Apply failed; original state restored: '+error.message);
  }
 }
+
+/* Undo owns only the fields supported by the R2 restore adapter. Later user
+ * changes to other captured settings are kept, not silently reverted. */
+export function restoreExpected(current,backup){
+ const out={...current};
+ for(const k of ['shot_plan','ref_plan','master_audio_file','master_audio_start_s','mode'])out[k]=backup[k];
+ return out;
+}

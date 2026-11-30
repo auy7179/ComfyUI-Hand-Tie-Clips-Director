@@ -11,4 +11,6 @@ check(fail(()=>tx(()=>{live={...expected,master_audio_file:'changed'}}),/origina
 check(fail(()=>tx(()=>{live.shot_plan='new';throw Error('write failed')},()=>{}),/ROLLBACK NOT VERIFIED/),'failed rollback explicit');
 live={...before,ref_plan:'concurrent'};check(fail(()=>tx(()=>{writes++}),/state changed/)&&writes===0,'stale snapshot does not write');
 check(fail(()=>m.transactNative({read:()=>live,before,expected,write:null,restore:()=>{}}),/unavailable/),'adapter required');
+const restored=m.restoreExpected({...expected,voice_file:'new voice',duration:'15 s'},{...before,voice_file:'old voice',duration:'10 s'});
+check(restored.shot_plan===before.shot_plan&&restored.voice_file==='new voice'&&restored.duration==='15 s','undo keeps later unowned settings');
 console.log('PASS '+n+' Native transaction assertions');
