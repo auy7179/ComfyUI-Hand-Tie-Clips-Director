@@ -1916,6 +1916,8 @@ async def write_propose(brief, *, complete_fn, hops=3, files=None, pinned=None,
              "Do not write the plan yet. Describe the film first, so the "
              "person can agree with it before any beat exists.",
              f"Target hop count: {int(hops or 3)} hop(s)."]
+    if adaptive_timing is not None:
+        duration = None
     if duration:
         lines.append(f"Every hop will be {duration}.")
     if pin_mech == "hand_tie":
@@ -1991,7 +1993,9 @@ async def write_propose(brief, *, complete_fn, hops=3, files=None, pinned=None,
         '  "look": "Camera movement, lighting, and visual atmosphere.",\n'
         '  "frames": "Who is in frame and how the staging moves across the hops.",\n'
         '  "refs": [{"tag": "tag_name", "read_as": "how this picture is used"}],\n'
-        f'  "shots": {{"count": {int(hops or 3)}, "arithmetic": "{int(hops or 3)} hops of {duration or "8 s"}: what each hop covers"}},\n'
+        (f'  "shots": {{"count": {int(hops or 3)}, "arithmetic": "explain per-Hop allocation"}},\n'
+         if adaptive_timing is not None else
+         f'  "shots": {{"count": {int(hops or 3)}, "arithmetic": "{int(hops or 3)} hops of {duration or "8 s"}: what each hop covers"}},\n')
         f'  "sections": [{{"from": 1, "to": {int(hops or 3)}, "why": "how the hops group"}}],\n'
         + ('  "continuity": {"set_layout": "near->far depth, left/right, furniture facing", '
            '"spots": [{"code": "A-LEFT", "who": "tag", "phrase": '
@@ -2148,7 +2152,11 @@ async def write_edit(message, shot_text, ref_text, *, complete_fn, hops=None,
         listing_rows.append(f"- {sid} (hop {i + 1}{tag_str}): {full_beat}")
     listing = "\n".join(listing_rows)
     if director_durations is not None:
-        from . import director_story as _director_story
+        if __package__:
+            from . import director_story as _director_story
+        else:
+            import director_story as _director_story
+        duration = None
         director_durations = _director_story.adaptive_labels(director_durations, len(shots))
         if any(sh.get("duration") != label for sh, label in zip(shots, director_durations)):
             return {"ok": False, "errors": ["Current plan does not match approved per-Hop durations"]}
@@ -2444,6 +2452,8 @@ async def write_plan(brief, hops, *, complete_fn, files=None,
     # directly, which is precisely how that gap survived a green suite.
     mv = bool(mv or sk)
     has_prop_sheet = isinstance(proposal, dict) and isinstance(proposal.get("continuity"), dict)
+    if director_durations is not None:
+        duration = None
     text = build_user_turn(
         brief, hops, files, pinned=pinned, duration=duration,
         pin_mech=pin_mech, mv=mv,
@@ -2460,7 +2470,10 @@ async def write_plan(brief, hops, *, complete_fn, files=None,
                   "overwritten on the way in, so do not argue with them.\n\n"
                 + text)
     if director_durations is not None:
-        from . import director_story as _director_story
+        if __package__:
+            from . import director_story as _director_story
+        else:
+            import director_story as _director_story
         director_durations = _director_story.adaptive_labels(director_durations, int(hops))
         if sk or mv:
             raise ValueError("Adaptive Director timing does not replace MV layout")
