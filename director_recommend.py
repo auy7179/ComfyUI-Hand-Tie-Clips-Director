@@ -222,7 +222,7 @@ async def recommend(brief, *, complete_fn, payload, thread, hops, route=False):
                     "Provide shared look in global and distinct per-hop camera/performance where useful. "
                     "Allowed scopes: "+json.dumps(batch)+"; FIX: "+json.dumps({k:v for k,v in FIX.items() if "fix:"+k in categories},ensure_ascii=False))
         data = {"candidate_catalog":candidates if not route else [],"subject_tags":subjects,"prior_batch":combined,
-                ""hops":hops,"scopes":batch,"recent_conversation":(thread or [])[-6:],"reference_inventory":inventory[:50],"manual_only":list(MANUAL_ONLY)}
+                "hops":hops,"scopes":batch,"recent_conversation":(thread or [])[-6:],"reference_inventory":inventory[:50],"manual_only":list(MANUAL_ONLY)}
         question = str(brief)+"\n\n"+task+"\nDATA:\n"+json.dumps(data,ensure_ascii=False)
         feedback = ""
         accepted = {}
