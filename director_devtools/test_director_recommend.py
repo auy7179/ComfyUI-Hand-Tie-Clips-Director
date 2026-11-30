@@ -35,7 +35,10 @@ async def main():
         return '30 seconds, 3 hops' if len(calls)==1 else json.dumps(reply)
     out=await d.recommend('horror',complete_fn=complete,payload=payload,thread=[],hops=3)
     check(out['ok'] and out['attempts']==2 and len(out['director_directions'])==4)
-    check(calls[0][1]['properties']['directions']['items']['properties']['category']['enum'].count('fix:motion')==1 and 'Previous output rejected' in calls[1][0][-1]['content'])
+    props=calls[0][1]["properties"]["directions"]["items"]["properties"]
+    check("fix:motion" in props["category"]["enum"] and "performance" not in props["category"]["enum"] and "Previous output rejected" in calls[1][0][-1]["content"])
+    check(props["scope"]["enum"]==["global","1","2","3"] and "enum" not in props["text"] and "enum" not in props["reason"])
+    check(set(props["keys"]["items"]["enum"])==set(pool))
     async def bad(messages,schema): return 'not JSON'
     out=await d.recommend('horror',complete_fn=bad,payload=payload,thread=[],hops=3)
     check(not out['ok'] and out['attempts']==2 and 'director_directions' not in out)
@@ -60,7 +63,7 @@ async def main():
     calls=[]
     async def repair(messages,schema):
         calls.append(messages)
-        return json.dumps({'summary':'horror','directions':[row('1','camera',keys=['cam5']),row('1','light',keys=['not_known'])] if len(calls)==1 else [row('1','light',keys=['blue'])]})
+        return json.dumps({'summary':'horror','directions':[row('1','camera',keys=['cam5']),row('1','light',keys=['not_known'])] if len(calls)==1 else [row('1','camera',keys=['cam5']),row('1','light',keys=['blue'])]})
     out=await d.recommend('horror',complete_fn=repair,payload=payload,thread=[],hops=3)
     check(out['ok'] and not out['director_partial'] and out['attempts']==2 and len(out['director_directions'])==2)
     check('not_known' in calls[1][-1]['content'] and 'cam5' in calls[1][-1]['content'])

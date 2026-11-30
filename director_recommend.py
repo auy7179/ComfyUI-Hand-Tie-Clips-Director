@@ -45,6 +45,8 @@ def validate(reply, pool, scopes, subjects, route=False, full=False):
         if not all(isinstance(x,str) for x in (scope,cat,kind)) or scope not in scopes or (scope,cat) in seen:
             raise ValueError("Wrong or repeated scope/category")
         seen.add((scope,cat))
+        if not isinstance(row["text"],str) or not isinstance(row["value"],str):
+            raise ValueError("Text and value must be strings")
         if not isinstance(row["reason"],str) or not row["reason"].strip() or len(row["reason"])>500:
             raise ValueError("Each direction needs a short reason")
         keys, assigned = row["keys"], row["subjects"]
@@ -82,8 +84,8 @@ ALIASES = {"lighting":"light", "optics":"lens", "color":"colour", "lens/optics":
 def direction_schema(pool, scopes):
     row = copy.deepcopy(ROW)
     props = row["properties"]
-    props["category"]["enum"] = list(CATS)+["fix:"+k for k in FIX]
-    props["scope"]["enum"] = list(scopes)
+    props["category"] = {"type":"string","enum":list(CATS)+["fix:"+k for k in FIX]}
+    props["scope"] = {"type":"string","enum":list(scopes)}
     props["keys"]["items"] = {"type":"string","enum":list(pool)} if pool else STR
     return obj({"summary":STR,"directions":{"type":"array","items":row}})
 
@@ -144,7 +146,9 @@ def inspect_rows(reply,pool,candidates,scopes,subjects,accepted):
             validate({"summary":"row","directions":[row]},pool,scopes,subjects)
             pair = (row["scope"],row["category"])
             if pair in accepted:
-                raise ValueError("Duplicate/already accepted scope/category; preserve accepted row")
+                if row==accepted[pair]:
+                    continue
+                raise ValueError("Conflicting already accepted scope/category; preserve accepted row")
             accepted[pair]=row
             added.append(pair)
             changes.extend("directions["+str(index)+"] "+n for n in notes)
