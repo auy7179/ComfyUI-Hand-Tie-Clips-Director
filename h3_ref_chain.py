@@ -8514,10 +8514,12 @@ class _HandTieClipsImpl:
             # Core also trims the clip to a fraction of a second and the
             # sound not at all. The voice goes beside, as a timbre
             # reference, the same as a still's -- see `hop_ref_audios`.
+            _director_video_members = {}
             for _vr_row, _vr_px in hop_mod_video_tensors:
                 _vn = len(hop_video_seed) + 1
                 hop_video_seed[f"ref_video_{_vn}"] = _vr_px
                 hop_tag_vid_ords[_vr_row["tag"]] = _vn
+                _director_video_members.setdefault(_vr_row['tag'], []).append(_vn)
             video_ords = (dict(hop_tag_vid_ords) if ref_plan_refs else {})
             hop_images = base_images
             hop_videos = hop_video_seed or None
@@ -8597,7 +8599,7 @@ class _HandTieClipsImpl:
                 if hop_is_start:
                     if _director_generated:
                         hop_subject_prose, _director_lines, _director_defined = _dsg.build_start(
-                            hop_active, ref_subjects, hop_ords, video_ords, _refs.RETENTION)
+                            hop_active, ref_subjects, hop_ords, _director_video_members, _refs.RETENTION)
                     else:
                         hop_subject_prose = _refs.subject_prose(
                             hop_active, ref_subjects, video_ords)
