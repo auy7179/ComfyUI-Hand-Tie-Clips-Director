@@ -34,11 +34,12 @@ async def main():
         calls.append((messages,schema))
         return '30 seconds, 3 hops' if len(calls)==1 else json.dumps(reply)
     out=await d.recommend('horror',complete_fn=complete,payload=payload,thread=[],hops=3)
-    check(out['ok'] and out['attempts']==2 and len(out['director_directions'])==4)
+    check(out['ok'] and out['attempts']==2 and len(out['director_directions'])==3 and any(x['category']=='wardrobe' for x in out['director_omitted']))
     props=calls[0][1]["properties"]["directions"]["items"]["properties"]
     check("fix:motion" in props["category"]["enum"] and "performance" not in props["category"]["enum"] and "Previous output rejected" in calls[1][0][-1]["content"])
     check(props["scope"]["enum"]==["global","1","2","3"] and "enum" not in props["text"] and "enum" not in props["reason"])
-    check(set(props["keys"]["items"]["enum"])==set(pool))
+    check(set(props["keys"]["items"]["enum"])==set(pool)-{"coat","shirt"})
+    check("wardrobe" not in props["category"]["enum"] and "fix:steering" not in props["category"]["enum"])
     async def bad(messages,schema): return 'not JSON'
     out=await d.recommend('horror',complete_fn=bad,payload=payload,thread=[],hops=3)
     check(not out['ok'] and out['attempts']==2 and 'director_directions' not in out)
@@ -57,8 +58,9 @@ async def main():
         return json.dumps({'summary':'30s 🎬','directions':mixed},ensure_ascii=False)
     out=await d.recommend('horror',complete_fn=mixed_reply,payload=payload,thread=[],hops=3)
     check(out['ok'] and not out['director_partial'] and out['attempts']==1)
-    check(out['director_directions'][0]['category']=='fix:motion' and out['director_directions'][0]['keys']==[] and out['director_directions'][0]['value']=='Slow')
-    check(out['director_directions'][1]['keys']==['hash_dolly'] and out['director_directions'][2]['category']=='light')
+    by_cat={r['category']:r for r in out['director_directions']}
+    check(by_cat['fix:motion']['keys']==[] and by_cat['fix:motion']['value']=='Slow')
+    check(by_cat['camera']['keys']==['hash_dolly'] and by_cat['light']['keys']==['blue'])
     check(len(out['director_trace'][0]['normalized'])>=3 and '🎬' in out['director_trace'][0]['raw'])
     calls=[]
     async def repair(messages,schema):
@@ -84,5 +86,22 @@ async def main():
         check(True)
     else:
         raise AssertionError('wrong-category exact key reinterpreted')
+    noisy = [row('global','camera',keys=['cam5']),row('global','light',keys=['blue']),
+             row('global','wardrobe','custom',text='Change coat'),row('global','character','custom',text='Different face'),
+             row('global','accent','custom',text='Farsi'),row('global','fix:steering','fix',value='All 50'),
+             row('global','place','custom',text='New location'),row('global','fix:talk_mode','fix',value='All')]
+    async def noisy_reply(messages,schema):
+        check("reference_inventory" in messages[-1]["content"])
+        return json.dumps({'summary':'horror','directions':noisy})
+    payload['policy']={'categories':['wardrobe','accent','fix:steering'],'inventory':[{'tag':'jay','gender':'male','language':'Thai','type':'identity'}]}
+    out=await d.recommend('horror',complete_fn=noisy_reply,payload=payload,thread=[],hops=3)
+    check(out['ok'] and out['attempts']==1 and len(out['director_directions'])==2)
+    check(len(out['director_omitted'])==6 and not out['director_partial'])
+    many = [row('global','fix:'+k,'fix',value=v[0]) for k,v in d.FIX.items() if 'fix:'+k in d.AUTO_BASE]
+    many += [row('global','camera',keys=['cam5']),row('global','light',keys=['blue']),row('global','style','custom',text='Noir')]
+    async def many_reply(messages,schema): return json.dumps({'summary':'too many','directions':many})
+    out=await d.recommend('horror',complete_fn=many_reply,payload=payload,thread=[],hops=3)
+    check(len(out['director_directions'])==7 and {r['category'] for r in out['director_directions']} >= {'camera','light'})
+    check(any('budget' in r['reason'] for r in out['director_omitted']))
 asyncio.run(main())
 print('PASS',count,'backend assertions')

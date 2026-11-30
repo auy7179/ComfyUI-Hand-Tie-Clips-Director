@@ -15,9 +15,22 @@ const hints=[
  [/ฝน|rain/i,"rain storm thunder"]
 ];
 const norm=x=>String(x||"").toLowerCase();
-export function shortlist(catalog,query,{hops=1,cast=0}={}){
+export const MANUAL_ONLY=["character","wardrobe","place","era","accent","talkstyle","tv_show","fix:steering","fix:link_prev_hop","fix:fx_timing","fix:pov","fix:talk_mode"];
+export const AUTO_BASE=["camera","light","lens","style","ambience","music","colour","fix:motion","fix:energy","fix:expression","fix:life","fix:expr_read","fix:sound_mode"];
+export function recommendationPolicy(query,refs=[]){
+ const q=String(query||""),categories=[...AUTO_BASE];
+ if(/ต่อสู้|ต่อย|เตะ|fight|combat|martial arts/i.test(q))categories.push("combat");
+ if(/ท่าเต้น|เต้น|ท่าโพส|โพสท่า|dance|pose|choreography/i.test(q))categories.push("pose");
+ if(/เอฟเฟกต์|เอฟเฟค|visual effect|special effect|\bVFX\b|lens flare|หมอก|fog|smoke|ควัน/i.test(q))categories.push("fx");
+ const inventory=refs.map(r=>({tag:String(r.tag||""),subject:r.subject??null,type:String(r.type||"auto"),name:String(r.name||""),gender:String(r.gender||""),language:String(r.language||""),accent:String(r.accent||""),voice:!!r.voice,locked:!!r.locked,profileKnown:!!r.profileKnown,retention:String(r.retention||"")}));
+ return {categories,inventory,manualOnly:[...MANUAL_ONLY],basis:"reference metadata only; no image analysis"};
+}
+export function manualOnly(category){return MANUAL_ONLY.includes(category)}
+export function compactReason(row){return row.reasonStale?"User override / เหตุผลเดิมอาจไม่ตรงกับค่าปัจจุบัน":row.reason||"Review direction / ตรวจการกำกับ";}
+
+export function shortlist(catalog,query,{hops=1,cast=0,policy=recommendationPolicy(query)}={}){
  const q=norm(query),tokens=[...new Set((q+" "+hints.filter(([re])=>re.test(q)).map(x=>x[1]).join(" ")).match(/[a-z][a-z0-9-]{2,}|[\u0e00-\u0e7f]{3,}/g)||[])].filter(x=>!["the","and","for","with","hop","recommend","presets","current","conversation","scope","vertical"].includes(x));
- const pool=catalog.filter(p=>!p.metadataOnly&&[...CORE,...OPTIONAL].includes(p.category)&&!(hops===1&&(p.multi_hop_only||p.multi_hop))&&!(cast===1&&p.category==="camera"&&/vertical.stack|two.shot|duet|ensemble/i.test(p.id+" "+p.label))&&!/nsfw|erotic|fetish|bdsm|strip.tease|voyeuristic|intimate.skin.foley/i.test([p.id,p.label,p.group].join(" ")));
+ const pool=catalog.filter(p=>!p.metadataOnly&&policy.categories.includes(p.category)&&!(hops===1&&(p.multi_hop_only||p.multi_hop))&&!(cast===1&&p.category==="camera"&&/vertical.stack|two.shot|duet|ensemble/i.test(p.id+" "+p.label))&&!/nsfw|erotic|fetish|bdsm|strip.tease|voyeuristic|intimate.skin.foley/i.test([p.id,p.label,p.group].join(" ")));
  const ranked=pool.map(p=>{const name=norm([p.id,p.label,p.group,p.thai].join(" ")),rule=norm(p.rule);return {p,score:tokens.reduce((n,t)=>n+(name.includes(t)?5:rule.includes(t)?1:0),0)}});
  // Core pools always shown, zero score not evidence of relevance. AI may abstain.
  return [...CORE,...OPTIONAL].flatMap(cat=>ranked.filter(x=>x.p.category===cat&&(CORE.includes(cat)||x.score>=5)).sort((a,b)=>b.score-a.score).slice(0,CORE.includes(cat)?5:2).map(x=>x.p));

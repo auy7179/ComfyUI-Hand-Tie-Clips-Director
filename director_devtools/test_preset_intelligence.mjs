@@ -33,4 +33,11 @@ rejects(()=>api.parseStructuredDirections([{...structured,category:"wardrobe",ke
 rejects(()=>api.parseStructuredDirections([],stackPool,3,"global",true,{}),"no fake fallback");
 const addResult=api.applyDirectionRows({hops:3,presets:{global:[stackPool[0]]}},[{...stack[0],items:[stack[0].items[1]],inheritance:"add"}],stackPool,p=>p);
 check(api.effectivePresets({...addResult,hops:3},"2").map(p=>p.id).join()==="5,1","global add order");
+const protectedPool=[...pool,{key:'diva',category:'character',id:'diva',label:'Mediterranean Diva',rule:'dark horror'},{key:'coat',category:'wardrobe',id:'coat',label:'Shadow Coat',rule:'dark horror'},{key:'accent',category:'accent',id:'farsi',label:'Farsi',rule:'dark horror'},{key:'combat',category:'combat',id:'fight',label:'fight',rule:'combat'}];
+const policy=api.recommendationPolicy('หนังสยองขวัญ',[{tag:'jay',type:'identity',gender:'male',language:'Thai',voice:true}]);
+check(policy.inventory[0].gender==='male'&&policy.inventory[0].language==='Thai'&&policy.inventory[0].voice,'reference inventory');
+check(!api.shortlist(protectedPool,'horror',{policy}).some(p=>['character','wardrobe','accent','combat'].includes(p.category)),'protected retrieval');
+check(api.manualOnly('fix:steering')&&api.manualOnly('accent')&&!api.manualOnly('camera'),'manual protected policy');
+check(api.recommendationPolicy('ฉากต่อสู้',[]).categories.includes('combat'),'conditional combat');
+check(api.compactReason({reason:'warm light',reasonStale:true}).includes('User override'),'stale reason');
 console.log('PASS '+count+' preset assertions');
