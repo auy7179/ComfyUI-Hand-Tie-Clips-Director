@@ -1,3 +1,5 @@
+import {referenceProfile} from './reference_compiler.js';
+import {mountReferenceInspector} from './reference_inspector.js';
 /* View-only REFS workspace. The native rail owns all data and callbacks. */
 const ROLE_GROUP={identity:'cast',wardrobe:'wardrobe',bodyshape:'wardrobe',pose_motion:'wardrobe',background:'scene',product:'objects',prop:'objects',helper:'objects',style:'other',generic:'other',auto:'other'};
 export const GROUPS=[['all','ทั้งหมด / All'],['cast','ตัวละคร / Cast'],['wardrobe','ชุดและท่าทาง / Wardrobe'],['scene','สถานที่ / Location'],['objects','สินค้าและอุปกรณ์ / Objects'],['other','อื่น ๆ / Other']];
@@ -6,7 +8,7 @@ export function describeRefs(plan,profileFor=()=>({})){
  if(!Array.isArray(refs))return [];
  const subjects=Array.isArray(plan)?{}:plan.subjects||{};
  const list=refs.map((r,index)=>{
-  const p=profileFor(r)||{},type=Object.hasOwn(ROLE_GROUP,p.type)?p.type:'auto',tag=String(r.tag||'').replace(/^@/,'');
+  const p=referenceProfile(r,profileFor(r)||{}),type=Object.hasOwn(ROLE_GROUP,p.type)?p.type:'auto',tag=String(r.tag||'').replace(/^@/,'');
   return {index,tag,name:String(p.name||tag||'New reference'),type,group:ROLE_GROUP[type],subject:r.subject==null?null:String(r.subject),file:String(r.file||''),source:r.source==='refmod'?'RefMod':'Still',voice:!!(r.voice||p.voice),audioOnly:!!(!r.file&&r.voice),known:!!p.profileKnown,shots:Array.isArray(r.shots)?r.shots.slice():null};
  });
  const owners=new Map();for(const r of list)if(r.type==='identity'&&r.subject!==null&&!owners.has(r.subject))owners.set(r.subject,r.name);
@@ -64,7 +66,7 @@ function summarize(row,r,state){
  if(header&&toggle&&!header.dataset.d301Toggle){header.dataset.d301Toggle='1';header.tabIndex=0;header.setAttribute('role','button');const flip=()=>{toggle.click();attr(header,'aria-expanded',String(!row.classList.contains('d21-collapsed')))};header.onclick=flip;header.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();flip()}}}
  if(header&&toggle)attr(header,'aria-expanded',String(!row.classList.contains('d21-collapsed')));
 }
-export function mountRefWorkspace(rail,node,plan,profileFor){
+export function mountRefWorkspace(rail,node,plan,profileFor,fetcher){
  if(!rail||!node||!Array.isArray(Array.isArray(plan)?plan:plan?.refs))return;
  const state=stateFor(node),rows=describeRefs(plan,profileFor),counts=groupCounts(rows),native=[...rail.querySelectorAll(':scope > .h3e-ref')];
  if(native.length!==rows.length||native.some((r,i)=>r.querySelector('.h3e-tag')?.value?.replace(/^@/,'').trim()!==rows[i].tag)){for(const r of native)r.classList.remove('d301-ref-filtered');return}
@@ -93,4 +95,5 @@ export function mountRefWorkspace(rail,node,plan,profileFor){
   }
   txt(ui.status,'แสดง '+shown+' / '+rows.length+' references · รายการไม่มีภาพหรือมีข้อผิดพลาดยังแสดงไว้');
  };ui.update();
+ mountReferenceInspector(ui.root,node,profileFor,fetcher);
 }

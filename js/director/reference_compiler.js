@@ -7,7 +7,6 @@ const ROLE=(value)=>{const t=String(value??'').trim().toLowerCase();return Objec
 const tag=x=>String(x??'').trim().replace(/^@+/,'');
 const subject=x=>x==null||x===''?null:Number.isInteger(Number(x))&&Number(x)>0?Number(x):null;
 const file=x=>String(x??'').trim();
-const copy=x=>JSON.parse(JSON.stringify(x));
 export function resolveRole(row,profile={}){
  const supplied=ROLE(profile.type);
  if(supplied!=='auto')return supplied;
@@ -38,7 +37,7 @@ export function compileReferenceFacts(plan,profileFor=()=>({})){
    retention,description:String(r.desc??''),shots:Array.isArray(r.shots)?r.shots.slice():null,voice:file(r.voice),
    inheritedVoice:!r.voice?file(r.inherited_voice):'',voiceMetadata:!!p.voice,
    profileKnown:!!p.profileKnown,gender:String(p.gender??''),language:String(p.language??''),accent:String(p.accent??''),locked:!!p.locked,
-   legacySlot:(!r.file&&r.slot!=null)||r.legacy_slot!=null,memberSelection:Array.isArray(r.members)?r.members.slice():null};
+   legacySlot:Object.hasOwn(r,'legacy_slot')?r.legacy_slot!=null:!r.file&&r.slot!=null,memberSelection:Array.isArray(r.members)?r.members.slice():null};
  });
  const cast=new Map();
  for(const a of assets){
@@ -49,11 +48,13 @@ export function compileReferenceFacts(plan,profileFor=()=>({})){
   }
   cast.get(a.subject).identityTags.push(a.tag);
  }
- return {assets,subjects:[...cast.values()].sort((a,b)=>a.subject-b.subject)};
+ const subjectMetadata=Object.entries(subjects).filter(([k])=>subject(k)!==null).map(([k,v])=>{const s=typeof v==='string'?{name:v}:v||{};return {subject:Number(k),name:String(s.name??''),locked:String(s.locked??''),context:String(s.context??'')}}).sort((a,b)=>a.subject-b.subject);
+ return {assets,subjects:[...cast.values()].sort((a,b)=>a.subject-b.subject),subjectMetadata};
 }
 export function referenceWriterContext(facts){
  const lines=[];
  for(const s of facts.subjects)lines.push('Subject '+s.subject+' | identity '+s.identityTags.map(t=>'@'+t).join(', ')+' | '+JSON.stringify({name:s.name,locked:s.locked,context:s.context}));
+ for(const s of facts.subjectMetadata||[])if(!facts.subjects.some(c=>c.subject===s.subject))lines.push('Subject '+s.subject+' | existing Native subject metadata (identity plate not confirmed) | '+JSON.stringify({name:s.name,locked:s.locked,context:s.context}));
  for(const a of facts.assets){
   if(!a.file&&!a.voice&&!a.inheritedVoice)continue;
   const role=a.type==='identity'&&a.subject!==null?'identity plate (not a new actor)':a.type==='wardrobe'?'wardrobe asset (not an actor)':a.type==='auto'?'unclassified asset (do not infer a role)':a.type;
@@ -63,7 +64,7 @@ export function referenceWriterContext(facts){
 }
 export function primaryCast(refs,profileFor=()=>({})){
  const facts=compileReferenceFacts(refs,profileFor);
- return facts.subjects.map(s=>refs[facts.assets.find(a=>a.tag===s.identityTags[0]).index]);
+ return facts.subjects.map(s=>refs[facts.assets.find(a=>a.subject===s.subject&&a.type==='identity'&&a.retention==='fully_preserved'&&a.file).index]);
 }
 function explicitRefs(x){
  if(x==null||x===false)return null;
@@ -73,8 +74,8 @@ function explicitRefs(x){
  return [...new Set(values)];
 }
 export function inspectMotionContext(shotPlan,facts,context={}){
- if(context.pin_mech!=='motion_context'||file(context.master_audio_file)||context.swap)
-  return {supported:false,reason:'Inspector limited to Motion Context without master audio or swap. Native remains authoritative.',hops:[]};
+ if(context.pin_mech!=='motion_context'||file(context.master_audio_file)||context.swap||!context.hop_script)
+  return {supported:false,reason:'Inspector requires Motion Context, known hop_script, no master audio or swap. Native remains authoritative.',hops:[]};
  const data=parsed(shotPlan),shots=Array.isArray(data)?data:data?.shots;
  if(!Array.isArray(shots)||!shots.length)return {supported:false,reason:'No explicit Native shot plan yet. Write or apply a draft first.',hops:[]};
  const assets=facts.assets,byTag=new Map(assets.map(a=>[a.tag,a]));
@@ -92,7 +93,7 @@ export function inspectMotionContext(shotPlan,facts,context={}){
   const messages=[];
   if(listed&&a.file&&!visual(a))messages.push({tag:a.tag,kind:'visual',message:'Not found in Native catalog'});
   const v=a.voice||a.inheritedVoice||mod(a)?.voice?.file;
-  if(listed&&v&&!media.has(v)&&!(!a.voice&&mod(a)?.has_audio_latent))messages.push({tag:a.tag,kind:'voice',message:'Voice file not found in Native catalog'});
+  if(listed&&v&&!['audio','video'].includes(media.get(v))&&!(!a.voice&&mod(a)?.has_audio_latent))messages.push({tag:a.tag,kind:'voice',message:'Voice file not found in Native catalog'});
   return messages;
  });
  const hops=shots.map((s,i)=>{
@@ -110,7 +111,7 @@ export function inspectMotionContext(shotPlan,facts,context={}){
   const visuals=selected.filter(visual);
   const rows=selected.filter(a=>voice(a)&&(visual(a)||!a.file||!listed||a.voice||a.inheritedVoice||mod(a)?.has_audio_latent));
   const globals=(context.globalVoices||[]).filter(Boolean).length;
-  const voiceGate=start||context.hop_script&&context.hop_script!=='next'||context.voice_every_hop==='on'?'eligible':context.hop_script==='next'&&context.voice_every_hop==='off'?'off':'depends-on-compiled-speech';
+  const voiceGate=start||context.hop_script&&context.hop_script!=='next'||context.voice_every_hop==='on'?'eligible':context.hop_script==='next'&&(!context.voice_every_hop||context.voice_every_hop==='off')?'off':'depends-on-compiled-speech';
   return {hop:h,mode,visualTags:visuals.map(a=>a.tag),selectedTags:selected.map(a=>a.tag),unknownTags:(explicit||[]).filter(t=>!byTag.has(t)),
    absentVisualTags:selected.filter(a=>a.file&&!visual(a)).map(a=>a.tag),voiceTags:rows.map(a=>a.tag),globalVoiceCount:globals,voiceGate,
    expandedMediaUnknown:visuals.some(a=>a.source==='refmod')||!listed,videoAudioUnknown:visuals.some(a=>a.source==='refmod'||media.get(a.file)==='video'||/\.(mp4|mov|mkv|webm|avi)$/i.test(a.file))};

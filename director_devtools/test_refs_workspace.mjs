@@ -1,6 +1,9 @@
 import {readFile} from 'node:fs/promises';
 const load=async p=>import('data:text/javascript;base64,'+Buffer.from(await readFile(new URL(p,import.meta.url))).toString('base64'));
-const m=await load('../js/director/refs_workspace.js'),c=await load('../js/director/production23.js');
+const dataURL=s=>'data:text/javascript;base64,'+Buffer.from(s).toString('base64');
+const compilerURL=dataURL(await readFile(new URL('../js/director/reference_compiler.js',import.meta.url),'utf8'));
+const inspectorURL=dataURL((await readFile(new URL('../js/director/reference_inspector.js',import.meta.url),'utf8')).replace("'./reference_compiler.js'",JSON.stringify(compilerURL)));
+const m=await import(dataURL((await readFile(new URL('../js/director/refs_workspace.js',import.meta.url),'utf8')).replace("'./reference_compiler.js'",JSON.stringify(compilerURL)).replace("'./reference_inspector.js'",JSON.stringify(inspectorURL)))),c=await load('../js/director/production23.js');
 let n=0;const check=(b,l)=>{if(!b)throw Error(l);n++};
 const plan={subjects:{1:{name:'JAY'}},refs:[{tag:'jay',subject:1,file:'jay',source:'refmod',voice:'v.wav',shots:[1,2]},{tag:'coat',subject:1,file:'coat',shots:null},{tag:'room',file:'room'},{tag:'boot',file:'boot',shots:[3]},{tag:'new'}]};
 const snapshot=JSON.stringify(plan),roles={jay:'identity',coat:'wardrobe',room:'background',boot:'product'},rows=m.describeRefs(plan,r=>({type:roles[r.tag],name:r.tag,profileKnown:true}));
@@ -11,4 +14,5 @@ const node={},classes=new Set(),tag={value:'@jay'},row={querySelector:()=>tag,cl
 c.collapseRestore(node,row,b,true);check(classes.has('d21-collapsed'),'default compact');c.collapseSave(node,row,false);c.collapseRestore(node,row,b,true);check(!classes.has('d21-collapsed'),'expanded survives redraw');c.collapseSave(node,row,true);c.collapseRestore(node,row,b,false);check(classes.has('d21-collapsed'),'collapsed survives redraw');c.collapsePrune(node,['coat']);c.collapseRestore(node,row,b,false);check(!classes.has('d21-collapsed'),'removed tag pruned');
 check(m.describeRefs({refs:[{tag:'voice',voice:'a.wav'}]})[0].audioOnly,'voice only distinguished');
 check(m.describeRefs({refs:[{tag:'blank'}]})[0].audioOnly===false,'blank distinguished');
+check(m.describeRefs({refs:[{tag:'place',file:'room.png'}]},()=>({type:'location',profileKnown:true}))[0].group==='scene','normalized location role');
 console.log('PASS '+n+' REFS workspace assertions');
