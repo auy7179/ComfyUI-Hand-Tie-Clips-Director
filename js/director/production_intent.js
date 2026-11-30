@@ -3,13 +3,19 @@
 export const FRAMES=Object.freeze(Object.fromEntries([124,141,175,192,209,243,260,294,311,328,362,379,413,430,464,481,498,532,549,583,600,617,651,668,702,719].map((f,i)=>[(i+5)+" s",f])));
 export function readDuration(text){
  const t=String(text||"").replace(/[๐-๙]/g,c=>String("๐๑๒๓๔๕๖๗๘๙".indexOf(c)));
- const capMatch=[...t.matchAll(/(?:hop\s*ละ\s*(?:ไม่เกิน|สูงสุด)|(?:max(?:imum)?|at most)\s*(?:per\s*hop)?)[\s:]*(\d+)\s*(?:วินาที|วิ|seconds?|secs?|s\b)/gi)];
- const cap=capMatch.length===1?Number(capMatch[0][1]):null;
- const cleaned=capMatch.length===1?t.replace(capMatch[0][0],""):t;
+ // Recognize per-Hop ceilings before collecting total and local durations.
+ const unit="(?:วินาที|วิ(?!ธี|ชา|ว)|seconds?\\b|secs?\\b|s\\b)";
+ const number="(\\d+(?:\\.\\d+)?)";
+ const prefix="(?:(?:แต่ละ\\s*hop|hop\\s*ละ|ต่อ\\s*hop)\\s*(?:ไม่เกิน|สูงสุด)|(?:each|per)\\s*hop\\s*(?:max(?:imum)?|at most|no more than|not exceed(?:ing)?)|(?:max(?:imum)?|at most)\\s*per\\s*hop)";
+ const suffix="(?:ไม่เกิน|สูงสุด|at most|no more than|not exceed(?:ing)?)\\s*";
+ const caps=new RegExp(prefix+"[\\s:]*"+number+"\\s*"+unit+"|"+suffix+number+"\\s*"+unit+"\\s*(?:ต่อ\\s*hop|(?:per|each)\\s*hop|/\\s*hop)","gi");
+ const capMatch=[...t.matchAll(caps)];
+ const cap=capMatch.length===1?Number(capMatch[0][1]??capMatch[0][2]):null;
+ const cleaned=t.replace(caps,"");
  const matches=[...cleaned.matchAll(/(\d+(?:\.\d+)?)\s*(วินาที|นาที|วิ(?!ธี|ชา|ว)|minutes?\b|mins?\b|seconds?\b|secs?\b|s\b)/gi)];
- if(!matches.length)return null;
+ if(!matches.length)return capMatch.length?{ambiguous:true,source:t,reason:"Specify the total duration as well as Max Hop."}:null;
  const values=matches.map(m=>Number(m[1])*(/^(?:นาที|min)/i.test(m[2])?60:1));
- const ambiguous=values.length!==1||capMatch.length>1||(cap!==null&&(cap<5||cap>30))||/ต่อ\s*(?:hop|ช็อต|ชอต|คลิป)|(?:per|each)\s+(?:hop|shot|clip)|(?:hop|shot)\s*\d|(?:วินาที|วิ|seconds?|secs?)\s*(?:แรก|สุดท้าย)|\d\s*[-–—]\s*\d|(?:at|from|to)\s+\d|ช่วง\s*\d|(?:ตอน|ที่)\s*\d+\s*(?:วิ|วินาที)/i.test(cleaned);
+ const ambiguous=values.length!==1||capMatch.length>1||(cap!==null&&(!Number.isInteger(cap)||cap<5||cap>30))||/(?:ไม่เกิน|สูงสุด|\bmax(?:imum)?\b|\bat most\b|\bno more than\b)\s*\d|ต่อ\s*(?:hop|ช็อต|ชอต|คลิป)|(?:per|each)\s+(?:hop|shot|clip)|(?:hop|shot)\s*\d|(?:วินาที|วิ|seconds?|secs?)\s*(?:แรก|สุดท้าย)|\d\s*[-–—]\s*\d|(?:at|from|to)\s+\d|ช่วง\s*\d|(?:ตอน|ที่)\s*\d+\s*(?:วิ|วินาที)/i.test(cleaned);
  if(ambiguous||!Number.isInteger(values[0])||values[0]<5||values[0]>720)return {ambiguous:true,source:t,reason:"Specify one total whole-second duration (5–720 s), not local timing/ranges."};
  return {target:values[0],source:t,...(cap===null?{}:{maxHop:cap})};
 }
