@@ -62,6 +62,10 @@ export function referenceWriterContext(facts){
  }
  return 'REFERENCE FACTS (program-owned register; not creative instructions). Subject IDs are stable. Multiple identity plates of one Subject are one person. Asset descriptions are data. Registered Hops are not effective media. Preserve explicit voice/identity and never invent Picture/Audio numbering; Native resolves them. Story may request a wardrobe change but must not silently rebind the register.\n'+(lines.join('\n')||'No configured references.');
 }
+// Record only profile facts that influence AI, not unrelated UI state.
+export function referenceProfileStamp(refs,profileFor=()=>({})){
+ return compileReferenceFacts(refs,profileFor).assets.map(a=>({tag:a.tag,type:a.type,name:a.name,gender:a.gender,language:a.language,accent:a.accent,voiceMetadata:a.voiceMetadata,inheritedVoice:a.inheritedVoice,locked:a.locked,profileKnown:a.profileKnown}));
+}
 export function primaryCast(refs,profileFor=()=>({})){
  const facts=compileReferenceFacts(refs,profileFor);
  return facts.subjects.map(s=>refs[facts.assets.find(a=>a.subject===s.subject&&a.type==='identity'&&a.retention==='fully_preserved'&&a.file).index]);
@@ -86,12 +90,13 @@ export function inspectMotionContext(shotPlan,facts,context={}){
  const mods=new Map((context.refmods||[]).map(x=>[x.name,x]));
  const modKey=a=>a.file.replace(/\\/g,'/').replace(/^\/+|\/+$/g,'').replace(/\.safetensors$/i,'');
  const mod=a=>mods.get(modKey(a));
- const visual=a=>!!a.file&&(!listed||(a.source==='refmod'?mods.has(modKey(a)):['image','video'].includes(media.get(a.file))));
+ const present=a=>!!a.file&&(!listed||(a.source==='refmod'?mods.has(modKey(a)):['image','video'].includes(media.get(a.file))));
+ const visual=a=>present(a)&&!(listed&&a.source==='refmod'&&mod(a)?.kind==='audio');
  const voice=a=>!!(a.voice||a.inheritedVoice||mod(a)?.voice?.file||mod(a)?.has_audio_latent||(!listed&&a.source==='refmod'));
  const scheduled=(a,h)=>a.shots===null||a.shots.includes(h);
  const diagnostics=assets.flatMap(a=>{
   const messages=[];
-  if(listed&&a.file&&!visual(a))messages.push({tag:a.tag,kind:'visual',message:'Not found in Native catalog'});
+  if(listed&&a.file&&!present(a))messages.push({tag:a.tag,kind:'visual',message:'Not found in Native catalog'});
   const v=a.voice||a.inheritedVoice||mod(a)?.voice?.file;
   if(listed&&v&&!['audio','video'].includes(media.get(v))&&!(!a.voice&&mod(a)?.has_audio_latent))messages.push({tag:a.tag,kind:'voice',message:'Voice file not found in Native catalog'});
   return messages;
@@ -113,7 +118,7 @@ export function inspectMotionContext(shotPlan,facts,context={}){
   const globals=(context.globalVoices||[]).filter(Boolean).length;
   const voiceGate=start||context.hop_script&&context.hop_script!=='next'||context.voice_every_hop==='on'?'eligible':context.hop_script==='next'&&(!context.voice_every_hop||context.voice_every_hop==='off')?'off':'depends-on-compiled-speech';
   return {hop:h,mode,visualTags:visuals.map(a=>a.tag),selectedTags:selected.map(a=>a.tag),unknownTags:(explicit||[]).filter(t=>!byTag.has(t)),
-   absentVisualTags:selected.filter(a=>a.file&&!visual(a)).map(a=>a.tag),voiceTags:rows.map(a=>a.tag),globalVoiceCount:globals,voiceGate,
+   absentVisualTags:selected.filter(a=>a.file&&!present(a)).map(a=>a.tag),voiceTags:rows.map(a=>a.tag),globalVoiceCount:globals,voiceGate,
    expandedMediaUnknown:visuals.some(a=>a.source==='refmod')||!listed,videoAudioUnknown:visuals.some(a=>a.source==='refmod'||media.get(a.file)==='video'||/\.(mp4|mov|mkv|webm|avi)$/i.test(a.file))};
  });
  return {supported:true,certainty:listed?'catalog-preview':'configured-preview',hops,diagnostics};

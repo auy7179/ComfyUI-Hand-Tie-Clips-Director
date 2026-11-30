@@ -30,7 +30,8 @@ export function mountReferenceInspector(host,node,profileFor,fetcher){
   tools.append(select,refresh,check);body.append(tools,status,result);root.append(summary,body);host.append(root);
   view={root,select,refresh,check,status,result,profileFor,fetcher};views.set(host,view);
   const show=()=>{
-   if(s.busy){set(status,'Checking Native file catalogs…');return}
+   view.renderedResult=s.result;view.renderedBusy=s.busy;
+   if(s.busy){view.check.disabled=true;set(status,'Checking Native file catalogs…');return}
    const report=s.result;
    view.select.disabled=!report?.supported;view.check.disabled=!view.fetcher||!report?.supported;
    if(!report){set(status,'Read-only · refresh after editing Native plan');set(result,'');return}
@@ -40,7 +41,7 @@ export function mountReferenceInspector(host,node,profileFor,fetcher){
    s.hop=Math.max(1,Math.min(n,s.hop));select.value=String(s.hop);
    const h=report.hops[s.hop-1];
    set(status,report.certainty==='catalog-preview'?'Native catalog checked · not decoded / ยังไม่โหลดสื่อ':'Configured preview · files not checked / ยังไม่ตรวจไฟล์');
-   const lines=['Selection / การเลือก: '+h.mode,'Visual row order: '+formatTags(h.visualTags),'Voice candidates: '+formatTags(h.voiceTags)+' · global '+h.globalVoiceCount,'Voice gate: '+h.voiceGate+' (not guaranteed audio output)'];
+   const lines=['Selection / การเลือก: '+h.mode,'Candidate visual row order: '+formatTags(h.visualTags),'Voice candidates: '+formatTags(h.voiceTags)+' · global configured '+h.globalVoiceCount,'Voice gate: '+h.voiceGate+' (not guaranteed audio output)'];
    if(h.unknownTags.length)lines.push('Unknown tags: '+formatTags(h.unknownTags));
    if(h.absentVisualTags.length)lines.push('Missing from catalog: '+formatTags(h.absentVisualTags));
    if(h.mode==='restart-fallback')lines.push('Restart fallback may carry unrelated identities. Review before render.');
@@ -54,7 +55,7 @@ export function mountReferenceInspector(host,node,profileFor,fetcher){
    if(force||!s.result){try{s.result=inspectMotionContext(current.shot,compileReferenceFacts(current.ref,view.profileFor),{...current.context,...s.catalog})}catch(e){s.result={supported:false,reason:e.message,hops:[]}}}
    show();return {current,stamp};
   };
-  view.compute=compute;
+  view.compute=compute;view.show=show;
   root.ontoggle=()=>{s.open=root.open;if(root.open)compute(true)};
   select.onchange=()=>{s.hop=Number(select.value);show()};
   refresh.onclick=()=>{s.seq++;s.busy=false;s.catalog=null;compute(true)};
@@ -74,5 +75,6 @@ export function mountReferenceInspector(host,node,profileFor,fetcher){
  if(view.root.open){
   const stamp=JSON.stringify(snapshot(node));
   if(stamp!==s.stamp||!s.result)view.compute();
+  else if(view.renderedResult!==s.result||view.renderedBusy!==s.busy)view.show();
  }
 }

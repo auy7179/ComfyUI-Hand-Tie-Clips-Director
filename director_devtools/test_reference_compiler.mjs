@@ -65,4 +65,12 @@ check(m.referenceWriterContext(extra).includes('คงเดิม'),'unconfirme
 check(!m.compileReferenceFacts([{tag:'audio',voice:'voice.wav',slot:1,legacy_slot:null}]).assets[0].legacySlot,'normalized audio-only slot not legacy');
 check(m.compileReferenceFacts([{tag:'legacy',slot:1}]).assets[0].legacySlot,'raw legacy row detected');
 check(!m.inspectMotionContext(shots,facts,{...ctx,hop_script:''}).supported,'missing native hop mode');
+const audioFacts=m.compileReferenceFacts([{tag:'timbre',file:'vmod',source:'refmod'}]);
+const audioOnly=m.inspectMotionContext({shots:[{}]},audioFacts,{...ctx,files:[],refmods:[{name:'vmod',kind:'audio',has_audio_latent:true}]});
+check(!audioOnly.hops[0].visualTags.length&&audioOnly.hops[0].voiceTags[0]==='timbre','audio RefMod not visual');
+check(!audioOnly.diagnostics.length,'audio RefMod not missing');
+const stamp=m.referenceProfileStamp(plan.refs,profile);
+check(JSON.stringify(stamp)===JSON.stringify(m.referenceProfileStamp(plan.refs,r=>({...profile(r),unrelated:'ignore'}))),'unrelated UI metadata not stamped');
+check(JSON.stringify(stamp)!==JSON.stringify(m.referenceProfileStamp(plan.refs,r=>({...profile(r),language:'Thai'}))),'language change invalidates draft');
+check(JSON.stringify(stamp)!==JSON.stringify(m.referenceProfileStamp(plan.refs.map(r=>r.tag==='jay_body'?{...r,inherited_voice:'new.wav'}:r),profile)),'inherited voice change invalidates draft');
 console.log('PASS '+n+' reference compiler assertions');
