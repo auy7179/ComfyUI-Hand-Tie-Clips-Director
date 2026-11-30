@@ -193,7 +193,7 @@ export function createAssist23(node,{onWritten,onRestore,hopCount,onScopeChanged
   const f=s.storyFlow;
   storyUi.mode.disabled=busy;
   if(storyUi.status)storyUi.status.textContent=!enabled?'Quick Direction — existing Preview 2.4 workflow':f.candidate?'PLAN · Review/edit story and beats; approval required':!f.approved?'DEVELOP · Create story and scene beats first':!storyOk?'Story needs review — brief, REFS or timing changed':!directionOk?'DIRECT · Review/apply recommendations or set manual direction, then approve':'GENERATE · Approved story and direction ready';
-  if(storyUi.approve)storyUi.approve.disabled=busy||!f.candidate;
+  if(storyUi.approve){let valid=true;if(adaptivePending()){try{approveAdaptive(s.timingPending,f.candidate?.timingDraft);valid=adaptiveSupported()}catch{valid=false}}storyUi.approve.disabled=busy||!f.candidate||!valid}
   if(storyUi.direction)storyUi.direction.disabled=busy||!storyOk;
   if(storyUi.edit)storyUi.edit.disabled=busy||!storyOk;
   if(storyUi.reject)storyUi.reject.disabled=busy;
@@ -348,8 +348,8 @@ export function createAssist23(node,{onWritten,onRestore,hopCount,onScopeChanged
  function paintTiming(){const p=s.timingPending,t=s.productionTiming;const opts=p&&!p.ambiguous?durationOptions(p.target,snapshot(node).duration,p.maxHop??30):[];timingView.textContent=p?(p.ambiguous?'Timing needs clarification: '+p.reason:'Review target: '+p.target+' s (nominal)'+(!opts.length?' · No equal-hop option; enter another total or use manual native planning.':'')):t?'Approved: '+timingSummary(t)+' (before overlap)'+(Number(s.hops)!==t.hops?' · Hop count changed; restore it or set total again.':''):'No explicit target duration; using Native duration';const prev=timingSelect.value;timingSelect.replaceChildren();for(const x of opts){const opt=make('option',x.hops+' × '+x.label+' · '+x.target+' s nominal');opt.value=x.hops+'|'+x.label;timingSelect.append(opt)}if([...timingSelect.options].some(x=>x.value===prev))timingSelect.value=prev;timingSelect.hidden=!opts.length;timingApprove.disabled=busy||!opts.length;}
  function acceptTiming(){try{if(busy)return;const [count,label]=timingSelect.value.split('|'),t=approveTiming(s.timingPending,{hops:Number(count),label});if(!confirm('Approve '+t.target+' s nominal / '+t.hops+' × '+t.label+'? Existing AI proposal/draft becomes stale. Native workflow unchanged.'))return;if(adaptivePending())resetStory();s.productionTiming=t;s.timingPending=null;s.timingBriefSeen=s.brief;s.hops=t.hops;hops.value=t.hops;scope='global';comboScopeEpoch++;closePicker();scopes();onScopeChanged?.();s.productionRoute=null;nativePreview=null;s.proposal=null;s.proposalCandidate=null;s.proposalIntent=null;s.draft=null;paintPresets();paintFix();populate();persist();draw();status.textContent='Production timing approved. Recommend workflow or Propose again.'}catch(e){status.textContent=e.message}}
  const timingApprove=btn('Approve timing',acceptTiming);
- const timingSet=btn('Set total seconds',()=>{if(busy)return;const n=Number(timingManual.value);if(!Number.isInteger(n)||n<5||n>720){status.textContent='Enter 5–720 whole seconds';return;}s.timingPending={target:n,source:s.timingPending?.source||s.productionTiming?.source||s.brief};s.productionRoute=null;nativePreview=null;persist();draw();});
- const timingClear=btn('Use Native timing',()=>{if(busy||!confirm('Clear duration contract and use current Native timing? Previous draft will require regeneration.'))return;s.timingIgnored=s.timingPending?.source||s.productionTiming?.source||s.brief;s.timingBriefSeen=s.brief;s.productionTiming=null;s.timingPending=null;s.productionRoute=null;nativePreview=null;s.proposal=null;s.proposalCandidate=null;s.proposalIntent=null;s.draft=null;persist();draw()});routeResult.rows=8;routeResult.readOnly=true;routeResult.style.width='100%';
+ const timingSet=btn('Set total seconds',()=>{if(busy)return;const n=Number(timingManual.value);if(!Number.isInteger(n)||n<5||n>720){status.textContent='Enter 5–720 whole seconds';return;}if(adaptivePending())resetStory();s.timingPending={target:n,source:s.timingPending?.source||s.productionTiming?.source||s.brief,...(s.timingPending?.maxHop?{maxHop:s.timingPending.maxHop}:{})};s.productionRoute=null;nativePreview=null;persist();draw();});
+ const timingClear=btn('Use Native timing',()=>{if(busy||!confirm('Clear duration contract and use current Native timing? Previous draft will require regeneration.'))return;s.timingIgnored=s.timingPending?.source||s.productionTiming?.source||s.brief;s.timingBriefSeen=s.brief;if(adaptivePending()||s.productionTiming?.durations)resetStory();s.productionTiming=null;s.timingPending=null;s.productionRoute=null;nativePreview=null;s.proposal=null;s.proposalCandidate=null;s.proposalIntent=null;s.draft=null;persist();draw()});routeResult.rows=8;routeResult.readOnly=true;routeResult.style.width='100%';
  function paintRoute(){paintTiming();const p=s.productionRoute;routeView.textContent=p?p.label+' · '+p.reason+' · '+p.hops+' Hop(s)'+(!eq(p.stamp,routeStamp())?' · STALE / recommend again':''):'No approved production route yet';routeResult.hidden=!nativePreview;routeResult.value=nativePreview?JSON.stringify({warnings:nativePreview.draft.warnings,flavors:nativePreview.draft.flavors,prompt:nativePreview.draft.block},null,2):'';}
  async function executeRoute(){
   if(busy||nativeTools?.busy?.())return;
@@ -416,10 +416,10 @@ function adaptiveReview300(record){
  const card=make('div',null,'d255-timing');card.dataset.d300Review='1';
  card.append(make('strong','Adaptive timeline / จัดเวลาตามการแสดง'));
  const p=s.timingPending,labels=record.timingDraft;
- const grid=make('div',null,'d300-time-grid'),note=make('small'),selects=[];
+ const grid=make('div',null,'d300-time-grid'),note=make('small');
  const refresh=()=>{try{const t=approveAdaptive(p,labels);const est=estimateAdaptive(t,widget(node,'overlap'));note.textContent=timingSummary(t)+(est?' · estimate if all joins overlap '+est.continuousSeconds.toFixed(2)+'s / no overlap '+est.seconds.toFixed(2)+'s':'')+' · Actual duration depends on Native joins and trims.';note.style.color='#a8d9c6'}catch(e){note.textContent=e.message;note.style.color='#ffc0a1'}};
- for(const [i,label] of labels.entries()){const select=make('select');select.disabled=busy;select.setAttribute('aria-label','Hop '+(i+1)+' duration');for(let sec=5;sec<=(p.maxHop??30);sec++){const o=make('option',sec+' s');o.value=sec+' s';select.append(o)}select.value=label;select.onchange=()=>{if(busy||s.storyFlow.candidate!==record)return;labels[i]=select.value;persist();refresh()};selects.push(select);grid.append(field('Hop '+(i+1),select))}
- card.append(grid,note,make('small','แก้เวลาได้ก่อนอนุมัติ · จำนวน Hop เป็นค่าตั้งต้น · หากผลรวมไม่ตรง ระบบจะไม่อนุมัติ'));refresh();return card
+ for(const [i,label] of labels.entries()){const select=make('select');select.disabled=busy;select.setAttribute('aria-label','Hop '+(i+1)+' duration');for(let sec=5;sec<=(p.maxHop??30);sec++){const o=make('option',sec+' s');o.value=sec+' s';select.append(o)}select.value=label;select.onchange=()=>{if(busy||s.storyFlow.candidate!==record)return;labels[i]=select.value;persist();draw()};grid.append(field('Hop '+(i+1),select))}
+ card.append(grid,note,make('small','แก้เวลาได้ก่อนอนุมัติ · จำนวน Hop เป็นค่าตั้งต้น · หากผลรวมไม่ตรง ระบบจะไม่อนุมัติ'),actions254(btn('Use Native timing / ใช้เวลาเดิม',()=>{if(!busy&&s.storyFlow.candidate===record)timingClear.click()})));refresh();return card
 }
 function timingCard255(){
  const pending=clone(s.timingPending),nativeDuration=snapshot(node).duration;
@@ -437,7 +437,7 @@ function timingCard255(){
   select.onchange=()=>{if(stillCurrent())timingSelect.value=select.value};
   card.append(select,make('small','ระยะเวลาก่อนหัก overlap; Equal timing'));
   const approve=btn('Approve timing / อนุมัติเวลา',()=>{if(!stillCurrent())return;paintTiming();if(![...timingSelect.options].some(o=>o.value===select.value)){draw();return}timingSelect.value=select.value;acceptTiming()});
-  approve.classList.add('d255-primary');card.append(actions254(approve));
+  approve.classList.add('d255-primary');card.append(actions254(btn('Use Native timing / ใช้เวลาเดิม',()=>{if(stillCurrent())timingClear.click()}),approve));
  }else{
   card.append(make('small',pending?.ambiguous?'ระยะเวลายังไม่ชัดเจน / '+pending.reason:'ไม่มีตัวเลือก Hop ความยาวเท่ากันที่รองรับระยะเวลานี้'));
   const total=make('input');total.type='number';total.min=5;total.max=720;total.placeholder='Total seconds / วินาทีรวม';total.setAttribute('aria-label','Total seconds');if(pending?.target)total.value=pending.target;
@@ -452,7 +452,7 @@ function paintNext(){
  if(busy){nextBar.append(make('small','AI is working… / กำลังประมวลผล'),btn('Abort',()=>abort.click()));return}
  if(s.timingPending&&!(adaptivePending()&&s.storyFlow.candidate?.timingDraft)){inlineNext.append(timingCard255());nextBar.append(btn('Review timing / ตรวจเวลา',()=>{const card=log.querySelector('[data-d255-timing]');if(card){card.scrollIntoView({block:'nearest'});card.querySelector('select,input')?.focus({preventScroll:true})}else{draw();log.querySelector('[data-d255-timing]')?.scrollIntoView({block:'nearest'})}}));return}
  if(s.productionTiming&&!s.storyFlow.candidate&&!s.storyFlow.approved){const t=s.productionTiming;inlineNext.append(make('small','✓ Timing approved / อนุมัติเวลาแล้ว · '+timingSummary(t),'d255-approved'))}
- if(s.storyFlow.candidate){add(adaptivePending()?'Approve Story & Timing / อนุมัติเรื่องและเวลา':'Approve story / อนุมัติเรื่อง',()=>storyUi?.approve?.click());return}
+ if(s.storyFlow.candidate){add(adaptivePending()?'Approve Story & Timing / อนุมัติเรื่องและเวลา':'Approve story / อนุมัติเรื่อง',()=>storyUi?.approve?.click(),!!storyUi?.approve?.disabled);if(adaptivePending())add('Regenerate story / คิดเรื่องใหม่',()=>storyActions.propose.click());return}
  if(!storyReady()){add('Develop story / คิดเรื่อง',()=>storyActions.propose.click(),!s.brief.trim());return}
  if(!storyReady(true)){
   const m=[...(s.thread||[])].reverse().find(x=>x.directions?.length&&eq(x.directionAudit?.story,storyIntent(s.storyFlow)));
