@@ -1,4 +1,7 @@
 """Optional story-first contract for Native write_propose; no render or reference writes."""
+import json
+import re
+
 STORY_FIELDS = ("title", "synopsis", "continuity")
 BEAT_FIELDS = ("location", "time", "start", "action", "acting", "end", "light_source", "sound")
 
@@ -32,7 +35,7 @@ def story_instruction(hops):
         "Retain the other required native proposal fields. Do not output shot_plan or ref_plan."
     )
 
-def story_errors(story, hops):
+def story_errors(story, hops, known_tags=None):
     if not isinstance(story, dict):
         return ["missing structured story object"]
     def valid(value):
@@ -46,4 +49,10 @@ def story_errors(story, hops):
             errors.append(f"story Hop {i}: missing or wrong order")
             continue
         errors.extend(f"story Hop {i}: missing/invalid {k}" for k in BEAT_FIELDS if not valid(beat.get(k)))
+    encoded = json.dumps(story, ensure_ascii=False)
+    if len(encoded) > 60000:
+        errors.append("story content exceeds 60000 characters")
+    if known_tags is not None:
+        unknown = sorted(set(re.findall(r"@([A-Za-z0-9_][A-Za-z0-9_-]*)", encoded)) - set(known_tags))
+        errors.extend("unknown story REFS tag @" + tag for tag in unknown[:20])
     return errors
