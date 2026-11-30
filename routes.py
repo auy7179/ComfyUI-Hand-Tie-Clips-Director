@@ -1365,13 +1365,15 @@ def register():
                     pinned=pinned, images=images, duration=duration,
                     thread=thread, pin_mech=pin_mech, mv=mv,
                     start_image=start_url,
-                    story_first=body.get("director_story_first") is True)
+                    story_first=body.get("director_story_first") is True,
+                    adaptive_timing=body.get("director_adaptive_timing") if body.get("director_story_first") is True else None)
             elif stage == "edit":
                 out = await _planner.write_edit(
                     brief, cur_shots, cur_refs, complete_fn=complete_fn,
                     hops=hops, files=files, pinned=pinned, duration=duration,
                     thread=thread, pin_mech=pin_mech, mv=mv,
-                    proposal=proposal, images=images, start_image=start_url)
+                    proposal=proposal, images=images, start_image=start_url,
+                    director_durations=body.get("director_durations"))
             else:
                 out = await _planner.write_plan(
                     brief, hops, complete_fn=complete_fn, files=files,
@@ -1383,7 +1385,8 @@ def register():
                     # song (user, 2026-10-11: 60 s track, 50 s plan).
                     skeleton=(body.get("skeleton")
                               if isinstance(body.get("skeleton"), dict) else None),
-                    mv=mv, start_image=start_url)
+                    mv=mv, start_image=start_url,
+                    director_durations=body.get("director_durations"))
         except _llm.LLMError as exc:
             return web.json_response({"ok": False, "error": str(exc)})
         except Exception as exc:
