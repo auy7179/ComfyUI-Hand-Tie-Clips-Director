@@ -8584,6 +8584,8 @@ class _HandTieClipsImpl:
                         block, hop_pictures, hop_ords, swap_subj_map=_subj_map)
                 else:
                     _subj_map = _refs.subjects(ref_plan_refs)
+                    if _director_generated:
+                        _subj_map = _dsg.subject_tag_map(_subj_map, hop_active, hop_ords, video_ords)
                 block = _refs.resolve_tags(
                     block, hop_ords, _subj_map,
                     where=f"shot {i + 1}",

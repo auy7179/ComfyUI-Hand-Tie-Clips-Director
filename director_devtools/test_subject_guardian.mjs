@@ -17,4 +17,7 @@ pass({beat:'<Picture 1>'},{...c,pin_mech:'hand_tie'});
 pass({beat:'<Picture 1>'},{...c,master_audio_file:'song.wav'});
 pass({beat:'<Picture 1>'},{...c,swap:true});
 pass({beat:'<Picture 1>'},{...c,hop_script:'verbatim'});
+pass({beat:'<Picture 1>'},{...c,hasRefs:false});
+check(m.subjectGuardScope(c),'scope active');
+check(!m.subjectGuardScope({...c,master_audio_file:'x'}),'MV out of scope');
 console.log('PASS '+n+' subject draft assertions');

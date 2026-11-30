@@ -34,7 +34,7 @@ def build_start(active, subjects, pictures, videos, retention):
             by_subject.setdefault(s, []).extend(labels)
         detail = retention[row["retention"]]
         desc = f" ({row['desc']})" if row.get("desc") else ""
-        ret.append(f"{cites}{desc}: {detail}.")
+        ret.append((row, cites, desc, detail))
     lines = []
     for s in sorted(by_subject):
         info = (subjects or {}).get(s) or {}
@@ -52,8 +52,24 @@ def build_start(active, subjects, pictures, videos, retention):
     if lines:
         parts.append("subject_definitions:\n" + "\n".join(lines))
     if ret:
-        parts.append("retention_analysis:\n" + "\n".join(ret))
+        retention_lines = []
+        for row, cites, desc, detail in ret:
+            subject = row.get('subject')
+            wearer = (f" For <Subject {subject}>." if subject in by_subject
+                      and row.get('retention') == 'partially_copy' else '')
+            retention_lines.append(f"{cites}{desc}: {detail}.{wearer}")
+        parts.append("retention_analysis:\n" + "\n".join(retention_lines))
     return "\n\n".join(parts), tuple(lines), frozenset(by_subject)
+
+
+def subject_tag_map(subject_map, active, pictures, videos):
+    """An attached non-identity plate is a media reference, not an actor.
+    Leave inactive legacy/continuation aliases untouched (Native owns continuity)."""
+    result = dict(subject_map)
+    for row in active:
+        if row.get("retention") != "fully_preserved" and _labels(row, pictures, videos):
+            result.pop(row["tag"], None)
+    return result
 
 
 def audit_generated(block, lines, defined, row_voices, counts, start):
@@ -61,8 +77,9 @@ def audit_generated(block, lines, defined, row_voices, counts, start):
     Only missing program-owned lines are an integrity error. Literal citations
     in creative or authored text are diagnostic, not rewritten. Audio is checked
     against Native standalone row voices, never inferred from soundtracks."""
-    if lines and not block.startswith("subject_definitions:\n" + "\n".join(lines)):
-        raise RuntimeError("Director Subject Guardian: program-owned definitions changed during assembly")
+    if lines and (not block.startswith('subject_definitions:\n')
+                  or any(line not in block for line in lines)):
+        raise RuntimeError('Director Subject Guardian: program-owned definitions changed during assembly')
     warnings = []
     # Quoted dialogue is not a source of reference citations.
     body = re.sub(r"<d(?:\s[^>]*)?>.*?</d>", "", block, flags=re.I | re.S)
