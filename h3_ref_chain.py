@@ -74,6 +74,7 @@ from . import directives as _d
 from . import plan as _plan
 from . import refmod as _refmod
 from . import refs as _refs
+from . import director_subject_guardian as _dsg
 from . import store as _store
 from . import cond_store as _cond_store
 from . import media as _media
@@ -8565,6 +8566,9 @@ class _HandTieClipsImpl:
                     t: ([x + still_shift for x in p] if isinstance(p, (list, tuple)) else p + still_shift)
                     for t, p in hop_ords.items()
                 }
+            _director_subject_scope = _dsg.enabled(pin_mech, hop_script, swap, master_audio_file, ref_plan_refs, ht or _wt_window)
+            _director_generated = _director_subject_scope and not _d.is_full_h3_prompt(block)
+            _director_lines, _director_defined = (), frozenset()
             if ref_plan_refs:
                 # Plan-wide subjects so @hero_face still resolves when that
                 # photograph is off this hop.
@@ -8589,8 +8593,12 @@ class _HandTieClipsImpl:
                                    if not hop_is_start else None),
                     video_map=video_ords)
                 if hop_is_start:
-                    hop_subject_prose = _refs.subject_prose(
-                        hop_active, ref_subjects, video_ords)
+                    if _director_generated:
+                        hop_subject_prose, _director_lines, _director_defined = _dsg.build_start(
+                            hop_active, ref_subjects, hop_ords, video_ords, _refs.RETENTION)
+                    else:
+                        hop_subject_prose = _refs.subject_prose(
+                            hop_active, ref_subjects, video_ords)
             elif swap:
                 block = _align_swap_prompt_for_guide(
                     block, hop_pictures, hop_ords)
@@ -8847,6 +8855,20 @@ class _HandTieClipsImpl:
                 _starts = ([_m.start() for _m in re.finditer(r"<d>", block)]
                            + [_a for _a, _b in _planner.spoken_spans(block)])
                 block = _refs.bind_voices(block, _bindings, _starts)
+
+            if _director_generated:
+                _director_voice_rows = [(_voice_ords[r['tag']], r.get('subject'))
+                                        for r in _hop_voice_rows
+                                        if r['tag'] in _hop_voice_tags and r['tag'] in _voice_ords]
+                _director_warnings = _dsg.audit_generated(
+                    block, _director_lines, _director_defined, _director_voice_rows,
+                    {'Picture': len(hop_images or {}), 'Video': len(hop_videos or {}),
+                     'Audio': _audio_n}, hop_is_start)
+                print(f"[{TAG}] hop {i + 1}: Director Subject Guardian "
+                      f"({'start' if hop_is_start else 'continuation'}; "
+                      f"{len(_director_defined)} defined subjects; {len(_director_warnings)} advisory warnings)", flush=True)
+                for _warning in _director_warnings:
+                    print(f"[{TAG}] hop {i + 1}: Subject Guardian: {_warning}", flush=True)
 
             # Outermost, after everything the chain adds: a LoRA trigger has to
             # be the first thing the encoder reads and a trailing camera/body
