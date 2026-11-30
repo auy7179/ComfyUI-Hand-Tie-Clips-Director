@@ -2003,7 +2003,10 @@ async def write_propose(brief, *, complete_fn, hops=3, files=None, pinned=None,
         '}',
     ]
     if story_first:
-        from . import director_story as _director_story
+        if __package__:
+            from . import director_story as _director_story
+        else:
+            import director_story as _director_story
         sch["properties"]["story"] = _director_story.story_schema(int(hops or 3))
         sch["required"].append("story")
         lines.append(_director_story.story_instruction(int(hops or 3)))
@@ -2018,10 +2021,15 @@ async def write_propose(brief, *, complete_fn, hops=3, files=None, pinned=None,
         obj = _normalise_proposal_obj(_parse_obj(reply))
         last = proposal_errors(obj)
         if story_first:
-            last.extend(_director_story.story_errors(obj.get("story") if isinstance(obj, dict) else None,
-                                                     int(hops or 3)))
-            if isinstance(obj, dict) and str((obj.get("shots") or {}).get("count", "")) != str(int(hops or 3)):
+            last.extend(_director_story.story_errors(
+                obj.get("story") if isinstance(obj, dict) else None,
+                int(hops or 3),
+                known_tags={str(p.get("tag") or "").lstrip("@") for p in pinned}))
+            shot_info = obj.get("shots") if isinstance(obj, dict) else None
+            if not isinstance(shot_info, dict) or str(shot_info.get("count", "")) != str(int(hops or 3)):
                 last.append("story proposal Hop count differs from requested count")
+            if isinstance(obj, dict) and ("shot_plan" in obj or "ref_plan" in obj):
+                last.append("story proposal must not return a Native plan")
         if not last:
             obj = {k: v for k, v in obj.items() if v not in (None, "", [], {})}
             # A missing sheet is a warning, never a failed proposal: a small
