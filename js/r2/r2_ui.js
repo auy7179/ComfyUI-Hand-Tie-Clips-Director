@@ -217,7 +217,8 @@ export function mountR2(node) {
     sharedActionRow.style.flexWrap="wrap";
     const sharedWriterHost=el("div","director-shared-writer");
     sharedWriterHost.append(el("span","h3e-note","Loading native Writer controls…"));
-    sharedActionRow.append(sharedLabel,sharedCombo,sharedMsg);
+    const sharedLibrary=el('button','h3e-btn','▦ Asset Library');sharedLibrary.type='button';sharedLibrary.onclick=()=>{try{const bridge=window.__h3Director23;if(!bridge?.openAssetLibrary)throw Error('Companion is loading');bridge.openAssetLibrary(node)}catch(e){sharedMsg.textContent=String(e.message||e)}};
+    sharedActionRow.append(sharedLabel,sharedCombo,sharedLibrary,sharedMsg);
     sharedTools.append(sharedActionRow,sharedWriterHost);root.appendChild(sharedTools);
     // Do not switch or stop a backend while either draft pipeline is running.
     const blockWriterWhileBusy=e=>{
@@ -909,6 +910,7 @@ export function mountR2(node) {
     node._h3R2 = {
         root, portal, script, stage, refRail, refMod: refModPane, media, runPanel, writer, swap, standard,
         setTab, setPreset, setFocus, setCollapsed, setDockMode, refreshAll, hideOwned,
+        isProductionWriterBusy:()=>!!(standard?.isWriterBusy?.()||directorAssistPane?.isBusy?.()),
     };
     node._h3Editor = {
         refresh: restore,

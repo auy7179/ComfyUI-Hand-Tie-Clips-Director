@@ -66,7 +66,7 @@ function summarize(row,r,state){
  if(header&&toggle&&!header.dataset.d301Toggle){header.dataset.d301Toggle='1';header.tabIndex=0;header.setAttribute('role','button');const flip=()=>{toggle.click();attr(header,'aria-expanded',String(!row.classList.contains('d21-collapsed')))};header.onclick=flip;header.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();flip()}}}
  if(header&&toggle)attr(header,'aria-expanded',String(!row.classList.contains('d21-collapsed')));
 }
-export function mountRefWorkspace(rail,node,plan,profileFor,fetcher){
+export function mountRefWorkspace(rail,node,plan,profileFor,fetcher,openLibrary){
  if(!rail||!node||!Array.isArray(Array.isArray(plan)?plan:plan?.refs))return;
  const state=stateFor(node),rows=describeRefs(plan,profileFor),counts=groupCounts(rows),native=[...rail.querySelectorAll(':scope > .h3e-ref')];
  if(native.length!==rows.length||native.some((r,i)=>r.querySelector('.h3e-tag')?.value?.replace(/^@/,'').trim()!==rows[i].tag)){for(const r of native)r.classList.remove('d301-ref-filtered');return}
@@ -74,11 +74,12 @@ export function mountRefWorkspace(rail,node,plan,profileFor,fetcher){
  if(!ui?.root.isConnected){
   const root=el('div','d301-ref-workspace'),filters=el('div','d301-filterbar'),inputs=el('div','d301-filter-inputs'),query=el('input','h3e-input'),subject=el('select','h3e-select'),status=el('small');
   query.type='search';query.placeholder='ค้นหา tag, ชื่อ, ไฟล์ / Search';query.value=state.query;query.setAttribute('aria-label','Search references');subject.setAttribute('aria-label','Filter by subject');
-  inputs.append(query,subject,btn('Reset / ล้างตัวกรอง',()=>{state.group='all';state.subject='all';state.query='';query.value='';subject.value='all';ui.update()}));root.append(el('strong','','Reference Workspace / ภาพรวมอ้างอิง'),filters,inputs,status,el('small','','Hop ที่แสดงคือ REFS schedule · shot.refs และโหมด Native อาจมีผลเหนือกว่า'));rail.prepend(root);
-  ui={root,subject,status,buttons:new Map(),sig:null,update:()=>{}};mounted.set(rail,ui);
+  inputs.append(query,subject,btn('Reset / ล้างตัวกรอง',()=>{state.group='all';state.subject='all';state.query='';query.value='';subject.value='all';ui.update()}));const header=el('div','d301-filterbar');header.append(el('strong','','Active REFS / อ้างอิงงานปัจจุบัน'));const library=btn('▦ Asset Library / คลัง',()=>ui.openLibrary?.());header.append(library);root.append(header,el('small','','คลังเก็บแยกจากงานนี้ · RefMod = เครื่องมือสร้างและ Bake'),filters,inputs,status,el('small','','Hop ที่แสดงคือ REFS schedule · shot.refs และโหมด Native อาจมีผลเหนือกว่า'));rail.prepend(root);
+  ui={root,subject,status,library,buttons:new Map(),sig:null,update:()=>{},openLibrary};mounted.set(rail,ui);
   for(const [key,label] of GROUPS){const b=btn(label,()=>{state.group=key;ui.update()});ui.buttons.set(key,b);filters.append(b)}
   query.oninput=()=>{state.query=query.value;ui.update()};subject.onchange=()=>{state.subject=subject.value;ui.update()}
  }
+ ui.openLibrary=openLibrary;ui.library.disabled=typeof openLibrary!=='function';
  const subjects=[...new Map(rows.filter(r=>r.subject!==null).map(r=>[r.subject,r.owner])).entries()].sort((a,b)=>Number(a[0])-Number(b[0])),sig=JSON.stringify(subjects);
  if(ui.sig!==sig){if(!['all','scene'].includes(state.subject)&&!subjects.some(([id])=>id===state.subject))state.subject='all';ui.subject.replaceChildren();for(const [key,label] of [['all','ทุกตัวละคร / All subjects'],...subjects.map(([id,n])=>[id,'S'+id+' · '+n]),['scene','ไม่ผูกตัวละคร / Scene assets']]){const o=el('option','',label);o.value=key;ui.subject.append(o)}ui.subject.value=state.subject;ui.sig=sig}
  ui.update=()=>{

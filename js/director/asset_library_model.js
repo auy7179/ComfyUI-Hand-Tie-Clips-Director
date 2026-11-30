@@ -47,7 +47,7 @@ export function buildAttach(raw,row,owner,profileFor=()=>({})){
  if(doc.refs.some(r=>r.file&&assetKey(r)===row.key))throw Error('Already active. Edit exact row in REFS.');
  if(doc.refs.length>=9)throw Error('Native register limit: 9 rows. Remove unused rows in REFS.');
  const id=tag(it.tag);if(!/^[A-Za-z0-9_][A-Za-z0-9_-]{0,63}$/.test(id)||doc.refs.some(r=>tag(r.tag)===id))throw Error('Missing or duplicate @tag; edit in Reference Bible');
- const file=str(it.file);if(!file||source(it)==='image'&&/[\\/]/.test(file))throw Error('Invalid Native file');
+ const file=str(it.file);if(!file||source(it)==='image'&&/[\\/]/.test(file)||source(it)==='refmod'&&file.replaceAll('\\','/').split('/').some(p=>p==='..'||p==='.'))throw Error('Invalid Native file');
  let subject=null;
  if(t==='identity'){
   if(legacy)throw Error('Open and save legacy REFS in Native editor before adding character metadata.');
