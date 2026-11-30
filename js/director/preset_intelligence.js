@@ -117,3 +117,28 @@ export function parseStructuredDirections(rows,pool,hops,scope,all,fixes,subject
   return row;
  });
 }
+
+export function unresolvedDirectionPairs(failed=[],rows=[]){
+ const existing=new Set((rows||[]).map(r=>r.scope+"|"+r.category));
+ const seen=new Set();
+ return (failed||[]).filter(p=>{
+  if(!Array.isArray(p)||p.length!==2||p.some(x=>typeof x!=="string"))return false;
+  const k=p.join("|");if(existing.has(k)||seen.has(k))return false;seen.add(k);return true;
+ });
+}
+export function mergeDirectionRetry(card,rows,requested,response){
+ const allowed=new Set(requested.map(p=>p.join("|")));
+ const prior=card.directions||[], existing=new Set(prior.map(r=>r.scope+"|"+r.category));
+ const add=[];
+ for(const r of rows){
+  const k=r.scope+"|"+r.category;
+  if(!allowed.has(k)||existing.has(k))throw Error("Retry returned unrelated or existing setting; original card preserved");
+  existing.add(k);add.push(r);
+ }
+ const directions=[...prior,...add];
+ const directionFailed=unresolvedDirectionPairs([...(card.directionFailed||[]),...(response.director_failed_pairs||[])],directions);
+ const directionUnmapped=Math.max(0,Number(card.directionUnmapped)||0)+Math.max(0,Number(response.director_unmapped)||0);
+ const directionWarnings=directionFailed.map(p=>p.join(" · ")+": no validated tool selection");
+ if(directionUnmapped)directionWarnings.push(directionUnmapped+" unmapped response row/error(s); use a fresh recommendation for these.");
+ return {directions,directionFailed,directionUnmapped,directionWarnings,directionPartial:!!(directionFailed.length||directionUnmapped)};
+}
