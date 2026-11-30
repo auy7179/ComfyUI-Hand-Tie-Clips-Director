@@ -1894,7 +1894,7 @@ def _normalise_proposal_obj(obj):
 
 async def write_propose(brief, *, complete_fn, hops=3, files=None, pinned=None,
                         images=None, duration=None, thread=None, attempts=2,
-                        pin_mech="", on_step=None, mv=False, start_image=None):
+                        pin_mech="", on_step=None, mv=False, start_image=None, story_first=False):
     """Stage 1: the film, in words, before any beat exists.
 
     No repair loop. A proposal is not the plan, so `validate()` does not apply
@@ -2002,6 +2002,11 @@ async def write_propose(brief, *, complete_fn, hops=3, files=None, pinned=None,
         + '  "note": "One sentence on pacing or joins."\n'
         '}',
     ]
+    if story_first:
+        from . import director_story as _director_story
+        sch["properties"]["story"] = _director_story.story_schema(int(hops or 3))
+        sch["required"].append("story")
+        lines.append(_director_story.story_instruction(int(hops or 3)))
     all_images = _merge_images(images, start_image)
     messages = build_thread(system_prompt(), thread, instruction="\n".join(lines),
                             images=all_images)
@@ -2012,6 +2017,11 @@ async def write_propose(brief, *, complete_fn, hops=3, files=None, pinned=None,
         reply = await complete_fn(messages, schema=sch)
         obj = _normalise_proposal_obj(_parse_obj(reply))
         last = proposal_errors(obj)
+        if story_first:
+            last.extend(_director_story.story_errors(obj.get("story") if isinstance(obj, dict) else None,
+                                                     int(hops or 3)))
+            if isinstance(obj, dict) and str((obj.get("shots") or {}).get("count", "")) != str(int(hops or 3)):
+                last.append("story proposal Hop count differs from requested count")
         if not last:
             obj = {k: v for k, v in obj.items() if v not in (None, "", [], {})}
             # A missing sheet is a warning, never a failed proposal: a small
@@ -2035,7 +2045,8 @@ async def write_propose(brief, *, complete_fn, hops=3, files=None, pinned=None,
                            "(string), `refs` (array), `shots` "
                            f'({{"count": {int(hops or 3)}, "arithmetic": "..."}}), '
                            "and `note` (string). Do NOT emit `shot_plan` or "
-                           "`ref_plan`. Change nothing else."})
+                           "`ref_plan`. Change nothing else."
+                           + ("\n" + _director_story.story_instruction(int(hops or 3)) if story_first else "")})
     return {"ok": False, "proposal": None, "note": "", "errors": last,
             "warnings": [], "attempts": int(attempts)}
 
