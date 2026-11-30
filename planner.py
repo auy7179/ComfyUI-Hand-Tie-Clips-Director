@@ -1993,10 +1993,10 @@ async def write_propose(brief, *, complete_fn, hops=3, files=None, pinned=None,
         '  "look": "Camera movement, lighting, and visual atmosphere.",\n'
         '  "frames": "Who is in frame and how the staging moves across the hops.",\n'
         '  "refs": [{"tag": "tag_name", "read_as": "how this picture is used"}],\n'
-        (f'  "shots": {{"count": {int(hops or 3)}, "arithmetic": "explain per-Hop allocation"}},\n'
+        + (f'  "shots": {{"count": {int(hops or 3)}, "arithmetic": "explain per-Hop allocation"}},\n'
          if adaptive_timing is not None else
          f'  "shots": {{"count": {int(hops or 3)}, "arithmetic": "{int(hops or 3)} hops of {duration or "8 s"}: what each hop covers"}},\n')
-        f'  "sections": [{{"from": 1, "to": {int(hops or 3)}, "why": "how the hops group"}}],\n'
+        + f'  "sections": [{{"from": 1, "to": {int(hops or 3)}, "why": "how the hops group"}}],\n'
         + ('  "continuity": {"set_layout": "near->far depth, left/right, furniture facing", '
            '"spots": [{"code": "A-LEFT", "who": "tag", "phrase": '
            '"on bottom-left foreground of the counter, her back three-quarter to bottom-left of shot, facing @b in top-right"}], '
