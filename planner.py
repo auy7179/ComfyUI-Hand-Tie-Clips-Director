@@ -1894,7 +1894,8 @@ def _normalise_proposal_obj(obj):
 
 async def write_propose(brief, *, complete_fn, hops=3, files=None, pinned=None,
                         images=None, duration=None, thread=None, attempts=2,
-                        pin_mech="", on_step=None, mv=False, start_image=None, story_first=False):
+                        pin_mech="", on_step=None, mv=False, start_image=None, story_first=False,
+                        adaptive_timing=None):
     """Stage 1: the film, in words, before any beat exists.
 
     No repair loop. A proposal is not the plan, so `validate()` does not apply
@@ -2010,6 +2011,13 @@ async def write_propose(brief, *, complete_fn, hops=3, files=None, pinned=None,
         sch["properties"]["story"] = _director_story.story_schema(int(hops or 3))
         sch["required"].append("story")
         lines.append(_director_story.story_instruction(int(hops or 3)))
+        if adaptive_timing is not None:
+            adaptive_timing = _director_story.adaptive_request(adaptive_timing, int(hops or 3))
+            sch["properties"]["director_durations"] = {
+                "type": "array", "minItems": int(hops), "maxItems": int(hops),
+                "items": {"type": "string", "enum": [f"{n} s" for n in range(5, adaptive_timing["maxHop"] + 1)]}}
+            sch["required"].append("director_durations")
+            lines.append(_director_story.adaptive_story_instruction(adaptive_timing, int(hops)))
     all_images = _merge_images(images, start_image)
     messages = build_thread(system_prompt(), thread, instruction="\n".join(lines),
                             images=all_images)
@@ -2030,6 +2038,13 @@ async def write_propose(brief, *, complete_fn, hops=3, files=None, pinned=None,
                 last.append("story proposal Hop count differs from requested count")
             if isinstance(obj, dict) and ("shot_plan" in obj or "ref_plan" in obj):
                 last.append("story proposal must not return a Native plan")
+            if adaptive_timing is not None:
+                try:
+                    _director_story.adaptive_labels(
+                        obj.get("director_durations") if isinstance(obj, dict) else None,
+                        int(hops), adaptive_timing["target"], adaptive_timing["maxHop"])
+                except ValueError as exc:
+                    last.append(str(exc))
         if not last:
             obj = {k: v for k, v in obj.items() if v not in (None, "", [], {})}
             # A missing sheet is a warning, never a failed proposal: a small
@@ -2054,7 +2069,8 @@ async def write_propose(brief, *, complete_fn, hops=3, files=None, pinned=None,
                            f'({{"count": {int(hops or 3)}, "arithmetic": "..."}}), '
                            "and `note` (string). Do NOT emit `shot_plan` or "
                            "`ref_plan`. Change nothing else."
-                           + ("\n" + _director_story.story_instruction(int(hops or 3)) if story_first else "")})
+                           + ("\n" + _director_story.story_instruction(int(hops or 3)) if story_first else "")
+                           + ("\n" + _director_story.adaptive_story_instruction(adaptive_timing, int(hops)) if adaptive_timing is not None else "")})
     return {"ok": False, "proposal": None, "note": "", "errors": last,
             "warnings": [], "attempts": int(attempts)}
 
@@ -2079,7 +2095,7 @@ async def write_edit(message, shot_text, ref_text, *, complete_fn, hops=None,
                      files=None, pinned=None, duration=None, thread=None,
                      attempts=MAX_ATTEMPTS, use_schema=True, on_step=None,
                      pin_mech="", mv=False, proposal=None, images=None,
-                     start_image=None):
+                     start_image=None, director_durations=None):
     """Stage 3: change named shots, leave every other byte alone.
 
     The model is asked for ONLY the shots it is changing, as `edits`, and this
@@ -2131,6 +2147,11 @@ async def write_edit(message, shot_text, ref_text, *, complete_fn, hops=None,
         full_beat = re.sub(r"\s+", " ", str(sh.get("beat") or "")).strip()
         listing_rows.append(f"- {sid} (hop {i + 1}{tag_str}): {full_beat}")
     listing = "\n".join(listing_rows)
+    if director_durations is not None:
+        from . import director_story as _director_story
+        director_durations = _director_story.adaptive_labels(director_durations, len(shots))
+        if any(sh.get("duration") != label for sh, label in zip(shots, director_durations)):
+            return {"ok": False, "errors": ["Current plan does not match approved per-Hop durations"]}
 
     handoff_note = (
         "\n\nSPATIAL & JOIN CONTINUITY FOR EDITS (CRITICAL):\n"
@@ -2150,6 +2171,7 @@ async def write_edit(message, shot_text, ref_text, *, complete_fn, hops=None,
         + "\n\nThe plan as it stands (full beats & directives for handoff context):\n"
         + fence(listing, "shot_index")
         + handoff_note
+        + ("\n\n" + _director_story.duration_contract_text(director_durations, beat_table()) if director_durations is not None else "")
         + start_note
         + "\n\nReturn ONLY the shots you changed, as a single JSON object with "
           "key `edits`: a list of objects with `shot_id` exactly as it appears "
@@ -2228,6 +2250,8 @@ async def write_edit(message, shot_text, ref_text, *, complete_fn, hops=None,
                     merged[idx] = after
                 new_text = json.dumps(merged if wrapper is None else dict(wrapper, shots=merged),
                                       indent=2, ensure_ascii=False)
+                if director_durations is not None and any(sh.get("duration") != label for sh, label in zip(merged, director_durations)):
+                    return {"ok": False, "errors": ["Edit changed approved per-Hop duration"]}
                 errors, warnings = validate(new_text, ref_text, hops=hops,
                                             known_files=files, pinned=pinned,
                                             duration=duration, pin_mech=pin_mech,
@@ -2384,7 +2408,7 @@ async def write_plan(brief, hops, *, complete_fn, files=None,
                      pinned=None, images=None, duration=None,
                      attempts=MAX_ATTEMPTS, use_schema=True, on_step=None,
                      thread=None, proposal=None, pin_mech="", skeleton=None,
-                     mv=False, start_image=None):
+                     mv=False, start_image=None, director_durations=None):
     """Generate a plan and repair it until the node would accept it.
 
     `complete_fn(messages, schema=...)` is injected rather than imported so the
@@ -2435,6 +2459,12 @@ async def write_plan(brief, hops, *, complete_fn, files=None,
                   "remove or reorder lines. The lengths are the solver's and are "
                   "overwritten on the way in, so do not argue with them.\n\n"
                 + text)
+    if director_durations is not None:
+        from . import director_story as _director_story
+        director_durations = _director_story.adaptive_labels(director_durations, int(hops))
+        if sk or mv:
+            raise ValueError("Adaptive Director timing does not replace MV layout")
+        text += "\n\n" + _director_story.duration_contract_text(director_durations, beat_table())
     all_images = _merge_images(images, start_image)
     # A thread or an accepted proposal turns this from a one-shot into a
     # conversation; with neither it is two messages (system + one user turn).
@@ -2517,9 +2547,15 @@ async def write_plan(brief, hops, *, complete_fn, files=None,
                         pinned=pinned, duration=duration, pin_mech=pin_mech,
                         mv=True)
             else:
-                last_errors, warnings = validate(
-                    shot_text, ref_text, hops=hops, known_files=files,
-                    pinned=pinned, duration=duration, pin_mech=pin_mech)
+                _duration_errors = []
+                if director_durations is not None:
+                    shot_text, _duration_errors = _director_story.apply_duration_contract(shot_text, director_durations)
+                if _duration_errors:
+                    last_errors, warnings = _duration_errors, []
+                else:
+                    last_errors, warnings = validate(
+                        shot_text, ref_text, hops=hops, known_files=files,
+                        pinned=pinned, duration=duration, pin_mech=pin_mech)
         if not last_errors:
             speech = _speech_warnings(warnings)
             spatial = _spatial_warnings(warnings)
