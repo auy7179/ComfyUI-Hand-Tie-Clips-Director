@@ -1364,7 +1364,8 @@ def register():
                     brief, complete_fn=complete_fn, hops=hops, files=files,
                     pinned=pinned, images=images, duration=duration,
                     thread=thread, pin_mech=pin_mech, mv=mv,
-                    start_image=start_url)
+                    start_image=start_url,
+                    story_first=body.get("director_story_first") is True)
             elif stage == "edit":
                 out = await _planner.write_edit(
                     brief, cur_shots, cur_refs, complete_fn=complete_fn,
