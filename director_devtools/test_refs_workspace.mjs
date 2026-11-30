@@ -9,4 +9,6 @@ check(rows[1].owner==='JAY','wardrobe owner');check(rows[0].voice,'voice configu
 check(m.groupCounts(rows).objects===1&&m.groupCounts(rows).cast===1,'group counts');check(m.matchesRef(rows[1],'wardrobe','1','jay'),'owner search');check(!m.matchesRef(rows[2],'cast'),'role filter');check(m.matchesRef(rows[3],'all','scene','boot'),'unassigned filter');
 const node={},classes=new Set(),tag={value:'@jay'},row={querySelector:()=>tag,classList:{toggle:(k,v)=>v?classes.add(k):classes.delete(k)}},b={setAttribute(){}};
 c.collapseRestore(node,row,b,true);check(classes.has('d21-collapsed'),'default compact');c.collapseSave(node,row,false);c.collapseRestore(node,row,b,true);check(!classes.has('d21-collapsed'),'expanded survives redraw');c.collapseSave(node,row,true);c.collapseRestore(node,row,b,false);check(classes.has('d21-collapsed'),'collapsed survives redraw');c.collapsePrune(node,['coat']);c.collapseRestore(node,row,b,false);check(!classes.has('d21-collapsed'),'removed tag pruned');
+check(m.describeRefs({refs:[{tag:'voice',voice:'a.wav'}]})[0].audioOnly,'voice only distinguished');
+check(m.describeRefs({refs:[{tag:'blank'}]})[0].audioOnly===false,'blank distinguished');
 console.log('PASS '+n+' REFS workspace assertions');

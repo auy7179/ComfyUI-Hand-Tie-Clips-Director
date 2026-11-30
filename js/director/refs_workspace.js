@@ -7,7 +7,7 @@ export function describeRefs(plan,profileFor=()=>({})){
  const subjects=Array.isArray(plan)?{}:plan.subjects||{};
  const list=refs.map((r,index)=>{
   const p=profileFor(r)||{},type=Object.hasOwn(ROLE_GROUP,p.type)?p.type:'auto',tag=String(r.tag||'').replace(/^@/,'');
-  return {index,tag,name:String(p.name||tag||'New reference'),type,group:ROLE_GROUP[type],subject:r.subject==null?null:String(r.subject),file:String(r.file||''),source:r.source==='refmod'?'RefMod':'Still',voice:!!(r.voice||p.voice),known:!!p.profileKnown,shots:Array.isArray(r.shots)?r.shots.slice():null};
+  return {index,tag,name:String(p.name||tag||'New reference'),type,group:ROLE_GROUP[type],subject:r.subject==null?null:String(r.subject),file:String(r.file||''),source:r.source==='refmod'?'RefMod':'Still',voice:!!(r.voice||p.voice),audioOnly:!!(!r.file&&r.voice),known:!!p.profileKnown,shots:Array.isArray(r.shots)?r.shots.slice():null};
  });
  const owners=new Map();for(const r of list)if(r.type==='identity'&&r.subject!==null&&!owners.has(r.subject))owners.set(r.subject,r.name);
  return list.map(r=>{const s=subjects[r.subject],name=typeof s==='string'?s:s?.name;return {...r,owner:r.subject===null?'':String(name||owners.get(r.subject)||'Subject '+r.subject),schedule:r.shots?.length?'Hop '+r.shots.join(', '):'Native default / ตามกฎ Native'}});
@@ -32,8 +32,8 @@ function style(){
 .h3e-ref.d20-ref-card.d301-ref-card{container-type:inline-size;gap:7px!important;padding:9px 10px!important;align-items:start!important}
 .d301-ref-card>.d20-ref-head{cursor:pointer;min-height:22px;order:-10;border:0!important;overflow-wrap:anywhere;padding-bottom:0!important}
 .d301-ref-card>.d20-ref-head:focus-visible{outline:1px solid var(--h3-accent,#80bfff)}
-.d301-ref-card>.d301-ref-summary,.d301-ref-card.d21-collapsed>.d301-ref-summary{display:flex!important;grid-column:1/-1!important;order:-9;align-items:center;gap:9px;padding:3px 0 6px;min-width:0}
-.d301-ref-summary img{flex:none;width:48px;height:48px;object-fit:contain;border-radius:5px;background:var(--h3-sunken,#20313f)}.d301-ref-summary img[hidden]{display:none!important}
+.d301-ref-card>.d301-ref-summary,.h3e-ref.d20-ref-card.d301-ref-card.d21-collapsed>.d301-ref-summary{display:flex!important;grid-column:1/-1!important;order:-9;align-items:center;gap:9px;padding:3px 0 6px;min-width:0}
+.d301-ref-summary img{flex:none;width:48px;height:48px;object-fit:contain;border-radius:5px;background:var(--h3-sunken,#20313f)}.d301-ref-summary img[hidden],.d301-ref-card:not(.d21-collapsed) .d301-ref-summary img{display:none!important}
 .d301-ref-summary>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;overflow-wrap:anywhere}.d301-ref-summary .d301-ref-schedule{font-weight:600;color:var(--h3-text,#e5edf5)}
 .d301-ref-card.d21-collapsed{row-gap:2px!important}.d301-ref-card.d21-collapsed>.d301-ref-summary{padding-bottom:0}
 .d301-ref-card>.d21-file{order:-8}.d301-ref-card>.d21-ordinal{order:-7}.d301-ref-card>.d21-tag{order:-6}.d301-ref-card>.d21-source{order:-5}
@@ -51,9 +51,9 @@ function summarize(row,r,state){
  let ui=row.querySelector(':scope > .d301-ref-summary');
  if(!ui){ui=el('div','d301-ref-summary');const thumb=el('img');thumb.alt='';thumb.hidden=true;thumb.addEventListener('error',()=>{thumb.hidden=true});const stack=el('div');stack.append(el('strong','d301-ref-name'),el('small','d301-ref-meta'),el('small','d301-ref-schedule'));ui.append(thumb,stack);row.append(ui)}
  const src=row.querySelector('.d21-file img,.h3e-refmod-slot img')?.getAttribute('src')||'',thumb=ui.querySelector('img');
- if(src&&thumb.getAttribute('src')!==src){thumb.hidden=false;thumb.setAttribute('src',src)}else if(!src){thumb.hidden=true;if(thumb.hasAttribute('src'))thumb.removeAttribute('src')}
+ if(src&&thumb.getAttribute('src')!==src){thumb.hidden=false;thumb.setAttribute('src',src)}else if(!src){if(!thumb.hidden)thumb.hidden=true;if(thumb.hasAttribute('src'))thumb.removeAttribute('src')}
  txt(ui.querySelector('.d301-ref-name'),'@'+(r.tag||'—')+(r.name!==r.tag?' · '+r.name:''));
- txt(ui.querySelector('.d301-ref-meta'),[r.source,r.subject===null?'Scene / ไม่ผูกตัวละคร':r.type==='identity'?'Subject '+r.subject+' · '+r.owner:'Assigned to / ผูกกับ '+r.owner,r.voice?'Voice configured / มีเสียง':'',!r.known?'ประเภทจาก Native / inferred role':'',!r.file?'ไม่มีภาพที่เลือก / No image selected':''].filter(Boolean).join(' · '));
+ txt(ui.querySelector('.d301-ref-meta'),[r.source,r.subject===null?'Scene / ไม่ผูกตัวละคร':r.type==='identity'?'Subject '+r.subject+' · '+r.owner:'Assigned to / ผูกกับ '+r.owner,r.voice?'Voice metadata / ข้อมูลเสียง':'',!r.known?'ประเภทจาก Native / inferred role':'',r.audioOnly?'Audio only / เสียงเท่านั้น':!r.file?'ไม่มีภาพที่เลือก / No image selected':''].filter(Boolean).join(' · '));
  txt(ui.querySelector('.d301-ref-schedule'),r.schedule);
  attr(ui,'title','Register schedule only, not effective shot.refs. Voice configured does not mean attached.');
  const key=r.tag+'|'+r.file;let adv=row.querySelector(':scope > .d301-advanced');
@@ -72,7 +72,7 @@ export function mountRefWorkspace(rail,node,plan,profileFor){
  if(!ui?.root.isConnected){
   const root=el('div','d301-ref-workspace'),filters=el('div','d301-filterbar'),inputs=el('div','d301-filter-inputs'),query=el('input','h3e-input'),subject=el('select','h3e-select'),status=el('small');
   query.type='search';query.placeholder='ค้นหา tag, ชื่อ, ไฟล์ / Search';query.value=state.query;query.setAttribute('aria-label','Search references');subject.setAttribute('aria-label','Filter by subject');
-  inputs.append(query,subject);root.append(el('strong','','Reference Workspace / ภาพรวมอ้างอิง'),filters,inputs,status,el('small','','Hop ที่แสดงคือ REFS schedule · shot.refs และโหมด Native อาจมีผลเหนือกว่า'));rail.prepend(root);
+  inputs.append(query,subject,btn('Reset / ล้างตัวกรอง',()=>{state.group='all';state.subject='all';state.query='';query.value='';subject.value='all';ui.update()}));root.append(el('strong','','Reference Workspace / ภาพรวมอ้างอิง'),filters,inputs,status,el('small','','Hop ที่แสดงคือ REFS schedule · shot.refs และโหมด Native อาจมีผลเหนือกว่า'));rail.prepend(root);
   ui={root,subject,status,buttons:new Map(),sig:null,update:()=>{}};mounted.set(rail,ui);
   for(const [key,label] of GROUPS){const b=btn(label,()=>{state.group=key;ui.update()});ui.buttons.set(key,b);filters.append(b)}
   query.oninput=()=>{state.query=query.value;ui.update()};subject.onchange=()=>{state.subject=subject.value;ui.update()}
