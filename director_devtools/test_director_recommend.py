@@ -35,7 +35,7 @@ async def main():
         return '30 seconds, 3 hops' if len(calls)==1 else json.dumps(reply)
     out=await d.recommend('horror',complete_fn=complete,payload=payload,thread=[],hops=3)
     check(out['ok'] and out['attempts']==2 and len(out['director_directions'])==4)
-    check(calls[0][1]==d.SCHEMA and 'Previous output rejected' in calls[1][0][-1]['content'])
+    check(calls[0][1]['properties']['directions']['items']['properties']['category']['enum'].count('fix:motion')==1 and 'Previous output rejected' in calls[1][0][-1]['content'])
     async def bad(messages,schema): return 'not JSON'
     out=await d.recommend('horror',complete_fn=bad,payload=payload,thread=[],hops=3)
     check(not out['ok'] and out['attempts']==2 and 'director_directions' not in out)
@@ -44,5 +44,42 @@ async def main():
         return json.dumps({'summary':'multi-hop','route':'write'})
     out=await d.recommend('horror',complete_fn=route,payload={'scope':'global'},thread=[],hops=3,route=True)
     check(out['ok'] and out['director_route']=='write')
+    # Regression fixture based on the reported Qwen shape, using synthetic
+    # candidate keys (the user's exact shortlist was not supplied).
+    payload["candidates"] += [{"key":"hash_dolly","id":"dolly_push_to_ecu_eyes","category":"camera"}]
+    mixed = [row('global','performance','fix',keys=['fix:motion'],value='slow'),
+             row('1','camera',keys=['dolly_push_to_ecu_eyes']),
+             row('global','lighting','preset',keys=['blue'])]
+    async def mixed_reply(messages,schema):
+        return json.dumps({'summary':'30s 🎬','directions':mixed},ensure_ascii=False)
+    out=await d.recommend('horror',complete_fn=mixed_reply,payload=payload,thread=[],hops=3)
+    check(out['ok'] and not out['director_partial'] and out['attempts']==1)
+    check(out['director_directions'][0]['category']=='fix:motion' and out['director_directions'][0]['keys']==[] and out['director_directions'][0]['value']=='Slow')
+    check(out['director_directions'][1]['keys']==['hash_dolly'] and out['director_directions'][2]['category']=='light')
+    check(len(out['director_trace'][0]['normalized'])>=3 and '🎬' in out['director_trace'][0]['raw'])
+    calls=[]
+    async def repair(messages,schema):
+        calls.append(messages)
+        return json.dumps({'summary':'horror','directions':[row('1','camera',keys=['cam5']),row('1','light',keys=['not_known'])] if len(calls)==1 else [row('1','light',keys=['blue'])]})
+    out=await d.recommend('horror',complete_fn=repair,payload=payload,thread=[],hops=3)
+    check(out['ok'] and not out['director_partial'] and out['attempts']==2 and len(out['director_directions'])==2)
+    check('not_known' in calls[1][-1]['content'] and 'cam5' in calls[1][-1]['content'])
+    async def partial(messages,schema):
+        return json.dumps({'summary':'horror','directions':[row('1','camera',keys=['cam5']),row('1','light',keys=['not_known'])]})
+    out=await d.recommend('horror',complete_fn=partial,payload=payload,thread=[],hops=3)
+    check(out['ok'] and out['director_partial'] and len(out['director_directions'])==1 and out['warnings'])
+    check(out['director_directions'][0]['keys']==['cam5'])
+    try:
+        d.normalize_row(row('1','camera',keys=['dolly_push_to_ecu_eyes']),{'hash_dolly':'camera','other':'camera'},[{'key':'hash_dolly','id':'dolly_push_to_ecu_eyes','category':'camera'},{'key':'other','id':'dolly_push_to_ecu_eyes','category':'camera'}])
+    except ValueError:
+        check(True)
+    else:
+        raise AssertionError('ambiguous ID accepted')
+    try:
+        d.normalize_row(row('1','camera',keys=['blue']),pool,[{'key':'cam5','id':'blue','category':'camera'}])
+    except ValueError:
+        check(True)
+    else:
+        raise AssertionError('wrong-category exact key reinterpreted')
 asyncio.run(main())
 print('PASS',count,'backend assertions')

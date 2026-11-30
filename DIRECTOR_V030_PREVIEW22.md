@@ -1,0 +1,3 @@
+# Preview 2.2 — Response reliability
+
+Dedicated structured stages retained. Dynamic scope/category/key enums; safe aliases and exact unique native ID resolution within the supplied shortlist only. Strict row validation, one targeted retry with accepted/rejected rows, no overwrite of accepted rows, explicit partial warnings and bounded raw attempt trace in Last Response. Unknown identifiers never guessed. The regression fixture reproduces the reported response shape, not the full original request catalog. No Adaptive Timeline or semantic matching changes. Restart ComfyUI after deploy. Runtime validation required.
