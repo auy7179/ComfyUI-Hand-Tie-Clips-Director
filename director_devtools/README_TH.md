@@ -29,3 +29,7 @@ Thai/EN explicit Max Hop parser และ AI Ref suggestion ราย Hop หล
 ## REFS Workspace — compact review increment
 
 UI overlay only: role/subject/search filters, linked owner and schedule summaries, configured voice indicator, collapsible configured refs and continuity cards, Advanced MP/curve. Native rail order, values, callbacks and RefMod replacement unchanged. Filtering is presentation only; missing-image and invalid rows remain visible. Schedule is register metadata, not effective shot.refs. Run `node director_devtools/test_refs_workspace.mjs`. Manifest 0.3.1-dev-preview3.0.1-refs-workspace; same CHECK/DEPLOY/ROLLBACK scripts. Browser and runtime verification required.
+
+## Stabilization A
+
+Correct Thai half-minute and explicit non-MV intent; master audio retains precedence. Same-Subject identity tags must have consistent presence, client schema exact, configured metadata coverage. Static Native preflight guards explicit-empty restart and incompatible join at draft/apply, reports uncertain media/voice/cache as warnings. No automatic REFS schedule, audio changes, or renderer changes. Run `node director_devtools/test_stabilization_a.mjs`, `node director_devtools/test_native_preflight.mjs`, and `python director_devtools/test_ref_plan_preview.py`.

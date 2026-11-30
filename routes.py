@@ -1361,7 +1361,7 @@ def register():
             # ceremony it does not need.
             if stage == "director_refs":
                 from . import director_ref_intelligence as _director_refs
-                if mv or pin_mech != "motion_context":
+                if mv or str(body.get("master_audio_file") or "").strip() or pin_mech != "motion_context":
                     return web.json_response({"ok": False, "error":
                         "Reference planning preview requires Motion Context without master audio."})
                 out = await _director_refs.suggest(
