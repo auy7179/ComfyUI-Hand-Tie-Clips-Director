@@ -1102,6 +1102,18 @@ def register():
         # -- the prompt says to ASK, which a button cannot answer. Unknown or
         # absent is fine: `build_user_turn` adds nothing and the lint no-ops.
         duration = str(body.get("duration") or "").strip()
+        # Director adaptive timing is opt-in; leave all other Native routes unchanged.
+        adaptive_requested = (
+            stage == "propose" and body.get("director_story_first") is True
+            and body.get("director_adaptive_timing") is not None
+        ) or (
+            stage in ("develop", "edit") and body.get("director_durations") is not None
+        )
+        if adaptive_requested:
+            if pin_mech != "motion_context" or mv or body.get("skeleton"):
+                return web.json_response({"ok": False, "error":
+                    "Adaptive timeline preview requires Motion Context without MV layout."})
+            duration = ""
 
         # SONG and SOLVE make no model call, so they run BEFORE anything about
         # the writer: no "no model is selected", no VRAM guard (which refused
