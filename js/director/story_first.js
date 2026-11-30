@@ -19,5 +19,5 @@ export function requireDirection(flow,stamp,same){if(!flow?.directionApproval||!
 
 export function nativeStoryProposal(approved,timing){
  const s=approved.story;
- return {one_line:s.synopsis,look:s.beats.map(b=>"Hop "+b.hop+": "+b.light_source).join("\n"),frames:s.beats.map(b=>"Hop "+b.hop+": "+b.location+"; "+b.start+" → "+b.action+" → "+b.end).join("\n"),shots:{count:timing.hops,arithmetic:timing.hops+" × "+timing.label+" nominal"},note:s.continuity,story:s};
+ return {one_line:s.synopsis,look:s.beats.map(b=>"Hop "+b.hop+": "+b.light_source).join("\n"),frames:s.beats.map(b=>"Hop "+b.hop+": "+b.location+"; "+b.start+" → "+b.action+" → "+b.end).join("\n"),shots:{count:timing.hops,arithmetic:Array.isArray(timing.durations)?timing.durations.join(" + ")+" = "+timing.target+" s nominal":timing.hops+" × "+timing.label+" nominal"},note:s.continuity,story:s};
 }
