@@ -30,6 +30,7 @@ export function timingFor(state,nativeDuration){
  if(state.timingPending)throw Error("Review and approve Production Timing first");
  const t=state.productionTiming;
  if(!t)return {hops:Number(state.hops),label:nativeDuration,target:null};
+ if(Array.isArray(t.durations)){if(Number(state.hops)!==t.hops||t.durations.length!==t.hops)throw Error("Approved timing changed; review Production Timing again");approveAdaptive(t,t.durations);return t}
  if(Number(state.hops)!==t.hops||!durationOptions(t.target,"10 s",t.maxHop??30).some(x=>x.hops===t.hops&&x.label===t.label))throw Error("Approved timing changed; review Production Timing again");
  return t;
 }
@@ -43,8 +44,35 @@ export function enforcePlanTiming(doc,timing){
  if(timing.target==null)return obj;
  for(const [i,sh] of shots.entries()){
   if(!sh||typeof sh!=="object"||Array.isArray(sh))throw Error("Invalid Hop "+(i+1));
-  if(sh.duration!=null&&String(sh.duration).trim()&&sh.duration!==timing.label)throw Error("Hop "+(i+1)+" duration "+sh.duration+" conflicts with approved "+timing.label);
-  sh.duration=timing.label;
+  const label=timing.durations?.[i]??timing.label;
+  if(!Object.hasOwn(FRAMES,label))throw Error("Hop "+(i+1)+": invalid approved duration");
+  if(sh.duration!=null&&String(sh.duration).trim()&&sh.duration!==label)throw Error("Hop "+(i+1)+" duration "+sh.duration+" conflicts with approved "+label);
+  sh.duration=label;
  }
  return obj;
+}
+
+/* Preview 3 alpha: explicit nominal duration contract. No renderer mutation. */
+export function adaptiveCounts(candidate,nativeLabel="10 s"){
+ if(!candidate||candidate.ambiguous||!Number.isInteger(candidate.target)||candidate.target<5||candidate.target>720)return [];
+ const cap=candidate.maxHop??30;if(!Number.isInteger(cap)||cap<5||cap>30)return [];
+ const preferred=Object.hasOwn(FRAMES,nativeLabel)?parseInt(nativeLabel):10;
+ return Array.from({length:24},(_,i)=>i+1).filter(n=>n*5<=candidate.target&&n*cap>=candidate.target).sort((a,b)=>Math.abs(candidate.target/a-preferred)-Math.abs(candidate.target/b-preferred)||a-b);
+}
+export function approveAdaptive(candidate,labels){
+ if(!Array.isArray(labels)||!adaptiveCounts(candidate).includes(labels.length))throw Error("Invalid adaptive Hop count");
+ if(labels.some(x=>typeof x!=="string"||!Object.hasOwn(FRAMES,x)||parseInt(x)> (candidate.maxHop??30)))throw Error("Unsupported duration or Max Hop exceeded");
+ if(labels.reduce((a,x)=>a+parseInt(x),0)!==candidate.target)throw Error("Hop durations must add up to target nominal seconds");
+ if(candidate.hopCount!=null&&candidate.hopCount!==labels.length)throw Error("Adaptive Hop count changed");
+ return {mode:"adaptive",target:candidate.target,hops:labels.length,durations:[...labels],maxHop:candidate.maxHop??30,source:String(candidate.source||"").slice(0,12000)};
+}
+export function timingSummary(t){
+ if(Array.isArray(t?.durations))return t.durations.join(" + ")+" = "+t.target+" s nominal";
+ return t?.hops+" × "+t?.label+(t?.target!=null?" = "+t.target+" s nominal":"");
+}
+export function estimateAdaptive(t,overlapLabel){
+ const overlap={"0.2 s":5,"0.9 s":22,"1.6 s":39}[overlapLabel];
+ if(overlap===undefined||!Array.isArray(t?.durations)||t.durations.some(x=>!Object.hasOwn(FRAMES,x)))return null;
+ const frames=t.durations.reduce((a,x)=>a+FRAMES[x],0);
+ return {frames,seconds:frames/24,continuousFrames:frames-overlap*(t.durations.length-1),continuousSeconds:(frames-overlap*(t.durations.length-1))/24,overlap};
 }
