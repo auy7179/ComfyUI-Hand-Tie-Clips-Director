@@ -1,3 +1,4 @@
+import { appendBrief } from '../director/preset_preview.js';
 /* WRITE -- have a local chat model draft both JSON boxes.
  *
  * Optional in the strongest sense: with no server configured this section is a
@@ -1566,6 +1567,7 @@ c.acts.appendChild(button("Accept edit",
         root,
         restore,
         isBusy: () => busy || !!pending,
+        appendPresetRule(rule){if(busy||pending)throw Error('WRITE busy or pending draft');brief.value=appendBrief(brief.value,rule,true);remember(BRIEF_PROP,brief.value);},
         setBrief(text, { hops: hopVal } = {}) {
             if (text != null) {
                 brief.value = String(text);

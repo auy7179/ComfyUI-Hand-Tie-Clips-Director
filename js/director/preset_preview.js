@@ -18,9 +18,11 @@ export function ruleForBrief(entry){
  if(!rule||entry.category==='combo')throw Error('Preset นี้ไม่มี Rule เดี่ยวสำหรับ Brief; ใช้ native picker หรือคัดลอกคำอธิบาย');
  return '['+String(entry.category)+': '+String(entry.label)+'] '+rule;
 }
-export function appendBrief(before,rule){
- const text=String(before||'').trimEnd(),r=String(rule||'').trim();
+export function appendBrief(before,rule,singleLine=false){
+ const text=String(before||'').trimEnd(),r=String(rule||'').trim().replace(singleLine?/\s+/g:/$^/g,' ');
  if(!r)throw Error('Empty preset rule');
- if(text.split('\n').some(line=>line===r)||text===r)return text;
- return text?(text+'\n'+r):r;
+ if(text.split('\n').some(line=>line===r)||text===r||singleLine&&text.includes(r))return text;
+ return text?(text+(singleLine?' ':'\n')+r):r;
 }
+
+export function sharedPreviewMode(tab){const nativeControls=tab==='standard'||tab==='director_assist';const brief=['studio','swap','write'].includes(tab);return {visible:nativeControls||brief||tab==='refs',nativeControls,brief,label:({studio:'STUDIO / MV',swap:'SWAP',write:'WRITE',standard:'STANDARD',director_assist:'AI ASSIST',refs:'REFS'})[tab]||''}}

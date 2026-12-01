@@ -1,3 +1,4 @@
+import { appendBrief } from '../director/preset_preview.js';
 /**
  * Checkpointable MV Studio & Image/Song Forge (R2 Studio Tab).
  *
@@ -2105,5 +2106,7 @@ export function createStudioPane(node, { onChange, onSendToWrite } = {}) {
         root,
         render,
         refresh: render,
+        isBusy:()=>busyConcept||busySong||busyBatchForge,
+        appendPresetRule(rule){if(busyConcept||busySong||busyBatchForge)throw Error('Studio busy');briefArea.value=appendBrief(briefArea.value,rule);state.brief=briefArea.value;saveState();},
     };
 }

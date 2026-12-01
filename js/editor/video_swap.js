@@ -1,3 +1,4 @@
+import { appendBrief } from '../director/preset_preview.js';
 /* SWAP -- standalone one-hop identity swap from a reference clip.
  *
  * Writes `swap_script` (the complete six-field H3 contract) and `swap_refs`
@@ -753,5 +754,5 @@ export function createVideoSwap(node, { onWritten } = {}) {
 
     fillIdentity();
     syncActiveBox();
-    return { root, render, destroy() { pick.destroy?.(); } };
+    return { root, render, isBusy:()=>busy||!!pending, appendPresetRule(rule){if(busy||pending)throw Error('SWAP writer busy or pending draft');brief.value=appendBrief(brief.value,rule,true);}, destroy() { pick.destroy?.(); } };
 }

@@ -11,6 +11,7 @@
  */
 
 import { api } from "../../../scripts/api.js";
+import { sharedPreviewMode } from '../director/preset_preview.js';
 import {
     widgetByName, el, hideWidget, installHeightGuard, isolateEvents,
 } from "../editor/widget_utils.js";
@@ -218,7 +219,8 @@ export function mountR2(node) {
     const sharedWriterHost=el("div","director-shared-writer");
     sharedWriterHost.append(el("span","h3e-note","Loading native Writer controls…"));
     const sharedLibrary=el('button','h3e-btn','▦ Asset Library');sharedLibrary.type='button';sharedLibrary.onclick=()=>{try{const bridge=window.__h3Director23;if(!bridge?.openAssetLibrary)throw Error('Companion is loading');bridge.openAssetLibrary(node)}catch(e){sharedMsg.textContent=String(e.message||e)}};
-    sharedActionRow.append(sharedLabel,sharedCombo,sharedLibrary,sharedMsg);
+    const sharedPreview=el('button','h3e-btn','▶ Preset Previews');sharedPreview.type='button';sharedPreview.onclick=()=>{try{const target=tab,bridge=window.__h3Director23;if(!bridge?.openVisualLocalization)throw Error('Companion is loading');const mode=sharedPreviewMode(target);const useRule=mode.brief?rule=>{if(!root.isConnected||tab!==target||collapsed)throw Error('Production tab changed; reopen Preview Library');if(node._h3R2?.isProductionWriterBusy?.())throw Error('Writer or Studio is busy; finish/discard draft first');const pane=target==='write'?writer:target==='studio'?studio:swap;if(!pane?.appendPresetRule)throw Error('Native brief unavailable');if(!window.confirm('Append this preset as creative guidance to '+mode.label+' brief?\nExisting brief and native settings remain.'))return false;pane.appendPresetRule(rule);return true}:undefined;bridge.openVisualLocalization({previewOnly:true,useRule})}catch(e){sharedMsg.textContent=String(e.message||e)}};
+    sharedActionRow.append(sharedLabel,sharedCombo,sharedLibrary,sharedPreview,sharedMsg);
     sharedTools.append(sharedActionRow,sharedWriterHost);root.appendChild(sharedTools);
     // Do not switch or stop a backend while either draft pipeline is running.
     const blockWriterWhileBusy=e=>{
@@ -237,9 +239,10 @@ export function mountR2(node) {
       }catch(e){sharedMsg.textContent=String(e.message||e)}
     });
     function syncSharedTools(){
-      const visible=!collapsed&&(tab==="standard"||tab==="director_assist");
+      const mode=sharedPreviewMode(tab),visible=!collapsed&&mode.visible;
       sharedTools.hidden=!visible;sharedTools.style.display=visible?"flex":"none";
-      sharedLabel.textContent=tab==="director_assist"?"AI Assist · "+(directorAssistPane?.scopeLabel?.()||"Global"):"STANDARD";
+      sharedWriterHost.hidden=!mode.nativeControls;sharedWriterHost.style.display=mode.nativeControls?'':'none';sharedCombo.hidden=!mode.nativeControls;sharedCombo.style.display=mode.nativeControls?'':'none';
+      sharedLabel.textContent=tab==="director_assist"?"AI Assist · "+(directorAssistPane?.scopeLabel?.()||"Global"):mode.label;
       sharedTools.style.background=tab==="director_assist"?"#353044":"";
       sharedTools.style.borderColor=tab==="director_assist"?"#615674":"";
       sharedMsg.textContent="";
@@ -910,7 +913,7 @@ export function mountR2(node) {
     node._h3R2 = {
         root, portal, script, stage, refRail, refMod: refModPane, media, runPanel, writer, swap, standard,
         setTab, setPreset, setFocus, setCollapsed, setDockMode, refreshAll, hideOwned,
-        isProductionWriterBusy:()=>!!(standard?.isWriterBusy?.()||directorAssistPane?.isBusy?.()||writer?.isBusy?.()),
+        isProductionWriterBusy:()=>!!(standard?.isWriterBusy?.()||directorAssistPane?.isBusy?.()||writer?.isBusy?.()||studio?.isBusy?.()||swap?.isBusy?.()),
     };
     node._h3Editor = {
         refresh: restore,
