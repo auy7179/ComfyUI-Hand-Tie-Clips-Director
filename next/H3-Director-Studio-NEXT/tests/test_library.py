@@ -66,4 +66,25 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(store.read('film-old'),p);self.assertEqual(store.read('mv-old'),mv)
         self.assertEqual(store.restore('film-old',2)['refs'],[{'id':'test-jay','asset_id':'jay','label':'JAY'}])
 
+    def test_voice_conflict_and_freshness(self):
+        self.write([{'source':'refmod','file':'jay','tag':'jay','voice':'NONT.mp3'}],{'refmod:jay':{'asset_type':'identity','voice_file':'JAY.mp3'}})
+        a=api.read_library(self.root)['assets'][0]
+        self.assertTrue(a['voice_conflict'])
+        p=f.new_production('film-a','film');p['refs']=[{'id':'jay','asset_id':a['asset_id'],'asset':a,'label':'JAY','members':[0],'member_header_checked':True}]
+        before=(self.bank.read_bytes(),self.registry.read_bytes())
+        report=api.review_refs(self.root,p)
+        self.assertTrue(any('conflicting voice' in x for x in report['issues']))
+        self.assertTrue(any('binding unverified' in x for x in report['issues']))
+        self.assertFalse(report['queue_allowed']);self.assertEqual(before,(self.bank.read_bytes(),self.registry.read_bytes()))
+        self.write([{'source':'refmod','file':'jay','tag':'jay','voice':'JAY.mp3'}],{'refmod:jay':{'asset_type':'identity','voice_file':'JAY.mp3','voice_mode':'timbre'}})
+        self.assertTrue(any('catalog changed' in x for x in api.review_refs(self.root,p)['issues']))
+
+    def test_duplicate_preserves_original(self):
+        store=f.Store(self.root);p=store.create('film-a','film');p['brief']='ภาษาไทย';p['refs']=[{'id':'jay','asset_id':'jay'},{'id':'wardrobe','asset_id':'wardrobe','owner_ref':'jay'}];p=store.save(p,0)
+        copy=api.dispatch(self.root,{'action':'duplicate','id':'film-a','new_id':'film-b','expected_revision':1})
+        self.assertEqual(copy['refs'],p['refs']);self.assertEqual(copy['brief'],p['brief']);self.assertEqual(copy['revision'],0)
+        copy['brief']='changed';store.save(copy,0);self.assertEqual(store.read('film-a'),p)
+        with self.assertRaises(ValueError):store.duplicate('film-a','film-c',0)
+        with self.assertRaises(ValueError):store.duplicate('film-a','film-b',1)
+
 if __name__=='__main__': unittest.main()

@@ -14,12 +14,13 @@ MANIFEST = 'INSTALL_MANIFEST.json'
 FILES = {'__init__.py','foundation.py','bridge.py','studio_api.py','NEXT_VERSION.json','LICENSE','web/studio.js','web/studio.css'}
 
 # Optional source-only files from known P1/P2/P3A packages. Never copied into runtime.
-INSTALLER_REV = "P3A-HF1"
+INSTALLER_REV = "P3B"
 KNOWN_EXTRAS = {
     "README_TH.md": [
         "120fec0ceebba938ba1648efeedf3d8f86edf736a79e4543289ffbda8f72565e",
         "972b53faee92e9b25c89086703f1124ceeb43c13d375e6fbc76c8550cbfdbc9a",
-        "c84992284438d64d088c170b2d289301f3fa5e0f0a2160ac36e1f2e06e4775ea"
+        "c84992284438d64d088c170b2d289301f3fa5e0f0a2160ac36e1f2e06e4775ea",
+        "5479d235b80c4cfed0cd586bf8ffd8e41948e4d73ee11ab56157600958ce37bf"
     ],
     "probe_native.py": [
         "5235aee4dfc9f10b2f6d88eff2c4cd1df1248e24c19159acc102342d457f46bf"
@@ -32,10 +33,14 @@ KNOWN_EXTRAS = {
         "84234c332c3e6dd36c52263ace827899ddf36f472e7ab0b736951af39ba8f553"
     ],
     "tests/test_library.py": [
-        "f0aae3de27074a18d2fd21c335643e744fb597acb9d07ecfb29abd40d7701d48"
+        "f0aae3de27074a18d2fd21c335643e744fb597acb9d07ecfb29abd40d7701d48",
+        "4552883115999c0ee2c29239b9d6a1fe68c865bd299ada1a69541cf4e3510cc2"
     ],
     "tests/test_studio_api.py": [
         "d7dded56a556dffafbbe7aa1387568d0607e2f069dc69175ad647fd626e8736a"
+    ],
+    "tests/browser_grid_fixture.py": [
+        "9c428eef8a315166a7cfef1cc3fa1e7dc9891385888b94434b348879bc7b22df"
     ]
 }
 

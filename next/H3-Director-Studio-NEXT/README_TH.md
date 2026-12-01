@@ -1,6 +1,6 @@
-# H3 Director Studio NEXT — Phase 1 P3A
+# H3 Director Studio NEXT — Phase 1 P3B
 
-Version `0.1.2-dev-assets-p3a` · integration-test-required. UI shell and independent production storage, NOT an AI Writer or renderer. Native and legacy Director remain unchanged. MIT; independent implementation, no Lite source copied.
+Version `0.1.3-dev-visual-refs-p3b` · integration-test-required. UI shell and independent production storage, NOT an AI Writer or renderer. Native and legacy Director remain unchanged. MIT; independent implementation, no Lite source copied.
 
 ## เปิดใช้บน Windows (ไม่ต้องไล่โค้ด)
 
@@ -23,4 +23,10 @@ Optional developer verification: `python -m unittest discover -s tests -v` insid
 
 - Open + Asset Library in any saved Production. Saved Reference Bible at user/default/htc_sandtie/ref_bank.json and Director profiles at user/sandpies_th_en/character_registry.json are read without Native seed/prune/migration. Only saved entries appear, up to 2000; unregistered RefMods and separate voice library are not included yet. If missing, verify existing Native Bible and profile configuration; do not create or overwrite them from NEXT.
 - Search and filter by type. View image thumbnails and RefMod Inspect members (native GETs may create thumbnail caches, no source media edits). Member selection remains a draft snapshot, not an actual Native per-hop override. Unknown or ambiguous roles require correction in existing library; wardrobe/pose/bodyshape require a confirmed identity already selected in NEXT. Voice metadata is displayed, not conditioned.
-- Use JAY then NONT, choose a wardrobe and owner, inspect/select members, Save; verify cross-mode isolation/reload. Remove only local test ID if no longer needed. Detach cannot orphan dependent refs. Verify missing/broken thumbnails and refresh. Maximize/restore and resize the modal, collapse Manual Script Draft. Rename by editing the title and Save. No auto-save, Duplicate/Delete, standalone Voice Library, full Native Graph check, AI WRITE or RENDER yet. Existing P2 data and installer/rollback target are retained.
+- Use JAY then NONT, choose a wardrobe and owner, inspect/select members, Save; verify cross-mode isolation/reload. Remove only local test ID if no longer needed. Detach cannot orphan dependent refs. Verify missing/broken thumbnails and refresh. Maximize/restore and resize the modal, collapse Manual Script Draft. Rename by editing the title and Save. No auto-save, Delete, standalone Voice Library, full Native Graph check, AI WRITE or RENDER yet. Existing P2 data and installer/rollback target are retained.
+
+
+## P3B
+- Member thumbnails: square grid, click to toggle, selected border/check, hover label. Active REFS: compact grid; click image to reopen the exact active asset and update selection/owner. RefMod add/edit automatically opens fresh header inspection; click images to choose and save. Save explicitly.
+- Duplicate saved Production; no deletion or autosave. Check REFS compares current saved Bible/profile metadata to draft, warns about unresolved owner/voice/member header, not media or runtime certification. Voice no-reference is draft policy only; no voice attached. No changes to native graph.
+- P3A acceptance reported by user; screenshots show members, assets and wardrobe owner. Voice metadata NONT.mp3 visible near JAY members: verify actual owner in original profile/Bible/RefMod; do not infer from filename or auto-reassign. Render and WRITE remain blocked.

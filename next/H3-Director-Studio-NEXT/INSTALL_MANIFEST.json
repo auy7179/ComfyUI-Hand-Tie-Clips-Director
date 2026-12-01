@@ -1,13 +1,13 @@
 {
-  "version": "0.1.2-dev-assets-p3a",
+  "version": "0.1.3-dev-visual-refs-p3b",
   "files": {
     "LICENSE": "c4af3a92a9eda67c673f36d97eef6b8b1d576f2bd29eb30a119d7ec26ddfb1b3",
-    "NEXT_VERSION.json": "780682f8398c311174e3ee3a562095453571fa7e0dc1a08aea24c61f04c5e7b6",
+    "NEXT_VERSION.json": "de32556d19ac89fc54352129c37363020a53689094e916c711a32a802d88cea7",
     "__init__.py": "05d334d0ca0dc9987adfcc6d04c043d1b42c90a62ca60c3745a6e8c8a4825bb1",
     "bridge.py": "237fcb666b2c4f18b81722451e76ea755e6a3d5f589a42ccae249bc7caf94e5b",
-    "foundation.py": "0447d2356817f58aecb7315a306de7d8dac43a032e0e4fab650c22427451dc24",
-    "studio_api.py": "7e5109695580335f3d28bdf12d8f9c919c210b9a6b85412b04fab2c1b6f9eaf5",
-    "web/studio.css": "0af3870892fabf8454118d734d143910a5b462a063a5520fc58539b1458eb9c5",
-    "web/studio.js": "8c83e04514f55a00ac179ce89fd93af8fca3585600cf571b7fa423bd1f1004ea"
+    "foundation.py": "c253e98550d455fe5f4a1662b1a059a2668a35a787c0a85777ccd0397990cc71",
+    "studio_api.py": "c53e78c932acefcfe1d4a6cd0d90379e2fe7616d08f1dfb2c3bebbe7f0214ff2",
+    "web/studio.css": "a9cf5cb5cc2f00557a95698d5c9450a2a7193a7b20f81d5575f72c490315dcfb",
+    "web/studio.js": "d858b6237b92c2a08bd332a62f95461e9b3b1a9b3f9f40bd30a842bee59a8ad2"
   }
 }

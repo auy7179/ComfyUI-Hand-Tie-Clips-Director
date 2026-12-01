@@ -110,6 +110,22 @@ class Store:
             atomic_write(path, value)
         return value
 
+    def duplicate(self, pid, new_id, expected_revision):
+        valid_id(new_id)
+        require(pid != new_id, 'duplicate must have new id')
+        with self.locked(pid):
+            value = self.read(pid)
+            require(type(expected_revision) is int and value['revision'] == expected_revision, 'stale production')
+        value['id'] = new_id
+        value['revision'] = 0
+        value['settings']['title'] = (str(value['settings'].get('title') or pid)[:100] + ' (copy)')
+        value = validate(value)
+        with self.locked(new_id):
+            path = self.path(new_id)
+            require(not path.exists(), 'production already exists')
+            atomic_write(path, value)
+        return value
+
     def save(self, value, expected_revision):
         value = validate(value)
         pid = value['id']

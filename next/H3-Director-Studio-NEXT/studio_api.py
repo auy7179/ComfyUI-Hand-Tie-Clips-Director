@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 from urllib.parse import urlsplit
 from aiohttp import web
-from .foundation import Store, valid_id, digest
+from .foundation import Store, valid_id, digest, validate
 from .bridge import probe
 
 VERSION = json.loads(Path(__file__).with_name('NEXT_VERSION.json').read_text(encoding='utf-8'))
@@ -115,6 +115,8 @@ def read_library(root):
                'description':s(item.get('desc'),4000), 'profile_notes':s(meta.get('profile_notes'),2500),
                'voice_hint':s(meta.get('voice_file')) or s(item.get('voice')),
                'voice_policy':s(meta.get('voice_mode'),40), 'members':members,
+               'voice_profile':s(meta.get('voice_file')), 'voice_bible':s(item.get('voice')),
+               'voice_conflict':bool(s(meta.get('voice_file')) and s(item.get('voice')) and s(meta.get('voice_file')) != s(item.get('voice'))),
                'ambiguous':False}
         seen[key] = row
         rows.append(row)
@@ -124,12 +126,49 @@ def read_library(root):
     return {'assets':rows,'warnings':warnings,'source':'saved_bible_and_profiles','media_verified':False}
 
 
+def review_refs(root, production):
+    p = validate(production)
+    catalog = read_library(root)
+    rows = {r['asset_id']:r for r in catalog['assets']}
+    refs = {r['id']:r for r in p['refs']}
+    issues = list(catalog['warnings'])
+    for r in p['refs']:
+        label = str(r.get('label') or r['asset_id'])[:120]
+        current = rows.get(r['asset_id'])
+        saved = r.get('asset')
+        if not current or not isinstance(saved, dict):
+            issues.append(label + ': missing catalog asset or Test ID')
+            continue
+        if current['ambiguous'] or current['role'] == 'unknown':
+            issues.append(label + ': ambiguous or unknown role')
+        keys = ('source','file','tag','role','voice_hint','voice_policy','members','owner_hint')
+        if any(current.get(k) != saved.get(k) for k in keys):
+            issues.append(label + ': catalog changed; reopen REF')
+        if current['role'] in ('wardrobe','pose_motion','bodyshape'):
+            owner = refs.get(r.get('owner_ref'))
+            owner_asset = rows.get(owner['asset_id']) if owner else None
+            if not owner_asset or owner_asset['role'] != 'identity' or owner_asset['ambiguous']:
+                issues.append(label + ': missing confirmed identity owner')
+        if current['source'] == 'refmod':
+            members = r.get('members')
+            if r.get('member_header_checked') is not True or not isinstance(members,list) or not members or any(type(i) is not int or i < 0 for i in members) or len(set(members)) != len(members):
+                issues.append(label + ': inspect and select members')
+        if current['role'] == 'identity':
+            if current['voice_conflict']:
+                issues.append(label + ': conflicting voice metadata (profile/Bible)')
+            if r.get('voice_review') != 'no_reference':
+                issues.append(label + ': voice binding unverified')
+    return {'id':p['id'], 'revision':p['revision'], 'issues':issues, 'media_verified':False, 'queue_allowed':False}
+
+
 def dispatch(root, body):
     if not isinstance(body, dict):
         raise ValueError('request must be an object')
     action = body.get('action')
     if action == 'library':
         return read_library(root)
+    if action == 'review_refs':
+        return review_refs(root, body['production'])
     if action == 'probe':
         return probe(body.get('object_info'), body.get('node', 'HandTieClips'))
     store = Store(root)
@@ -137,6 +176,8 @@ def dispatch(root, body):
         return inventory(store)
     if action == 'create':
         return store.create(body['id'], body['mode'])
+    if action == 'duplicate':
+        return store.duplicate(body['id'], body['new_id'], body['expected_revision'])
     if action == 'read':
         return store.read(body['id'])
     if action == 'save':
