@@ -59,7 +59,7 @@ export function timedActingRows(value,total){
  for(const m of input.matchAll(rx)){
   const start=+m[1]*60+ +m[2],end=+m[3]*60+ +m[4];
   if(+m[2]>=60||+m[4]>=60||end<=start)return null;
-  out.push({start,end,action:m[5],dialogue:taggedDialogue(m[5]).join(' '),duration:seconds(ticks(end-start)),actionMin:0,parallel:false});
+  out.push({start,end,action:m[5].replace(/<d(?:\s[^>]*)?>[\s\S]*?<\/d>/gi,'').trim(),dialogue:taggedDialogue(m[5]).join(' '),duration:seconds(ticks(end-start)),actionMin:0,parallel:false});
  }
  if(!out.length||input.replace(rx,'').trim()||Math.abs(out[0].start)>.05||Math.abs(out.at(-1).end-total)>.05||out.some((r,i)=>i&&Math.abs(r.start-out[i-1].end)>.05))return null;
  return out;
@@ -96,5 +96,5 @@ export function validateCameraBuild(cards,total,{take='auto',staticCamera=false}
  return {total,take,staticCamera,rows};
 }
 export function cameraGuidance(plan){
- return 'Camera direction (local nominal time; not Native Hop joins). Preserve acting, dialogue, prop state and REFS. '+plan.rows.map((r,i)=>'['+r.start.toFixed(1)+'–'+r.end.toFixed(1)+'] '+(i===0?'Open':r.join==='cut'?'Cut':'Continue')+' '+r.size+', '+r.angle+', '+r.move+' ('+r.speed+'), '+r.focus+' on '+r.target+'; '+r.reason+(r.preset?' [catalog: '+r.preset+']':'')).join(' | ');
+ return 'Camera direction (local nominal time; not Native Hop joins). Preserve acting, dialogue, prop state and REFS. Explicit card fields take priority over optional catalog cues. '+plan.rows.map((r,i)=>'['+r.start.toFixed(1)+'–'+r.end.toFixed(1)+'] '+(i===0?'Open':r.join==='cut'?'Cut':'Continue')+' '+r.size+', '+r.angle+', '+r.move+' ('+r.speed+'), '+r.focus+' on '+r.target+'; '+r.reason+(r.preset?' [catalog: '+r.preset+']':'')).join(' | ');
 }

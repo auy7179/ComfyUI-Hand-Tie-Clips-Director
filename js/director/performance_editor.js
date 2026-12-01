@@ -12,7 +12,7 @@ function reorder(rows,i,step){const j=i+step;if(j<0||j>=rows.length)return;[rows
 export function createActingBudgetEditor({total,beat='',initial=null,master=false}={}){
  const root=box(),list=box(),summary=el('small'),output=el('pre');output.style.cssText='white-space:pre-wrap;max-height:180px;overflow:auto';
  const parsed=timedActingRows(beat,total);
- let rows=initial?.length?JSON.parse(JSON.stringify(initial)):parsed||[{duration:total,action:master?'':beat,dialogue:taggedDialogue(beat).join(' '),actionMin:0,parallel:false}];
+ let rows=initial?.length?JSON.parse(JSON.stringify(initial)):parsed||[{duration:total,action:master?'':beat.replace(/<d(?:\s[^>]*)?>[\s\S]*?<\/d>/gi,'').trim(),dialogue:taggedDialogue(beat).join(' '),actionMin:0,parallel:false}];
  root.append(el('strong','Beat Fitter / งบเวลาการแสดง'),el('small','เวลารวม '+total+'s · ประมาณบทพูดไทย/อังกฤษ · กำหนดเวลาขั้นต่ำของ Action เอง · ไม่บีบเวลาเมื่อไม่พอ'),el('small',parsed?'อ่านช่วงเวลาเดิมได้ครบ':'เพิ่ม Acting Beat เอง ไม่เดาจุดตัด; ตรวจบทพูดที่ไม่ได้อยู่ใน <d> ด้วย'),list);
  const read=()=>fitActingBudget(rows,total);
  const refresh=()=>{try{const r=read();summary.textContent=r.status==='infeasible'?'ไม่พอเวลา / Needs '+r.required+'s · ขาด '+r.shortfall+'s':'ขั้นต่ำประมาณ '+r.required+'s / '+total+'s · '+(r.status==='fits'?'Fits':'Proposed fit');output.textContent=r.status==='infeasible'?'ปรับเรื่องหรือเพิ่มเวลารวม ไม่ลดต่ำกว่าขั้นต่ำ':r.rows.map(x=>'Beat '+x.index+': '+x.start.toFixed(1)+'–'+x.end.toFixed(1)+'s · min '+x.min.toFixed(1)+'s · speech ~'+x.speech+'s').join('\n')}catch(e){summary.textContent=e.message;output.textContent=''}};

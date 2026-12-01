@@ -41,4 +41,9 @@ reject(()=>m.requireDirection(withDir,{...dir,controls:'v2'},same),'direction ed
 const edited={...withDir,candidate:{story:{...story,title:'ใหม่'},stamp,source:'original brief'}};
 const revised=m.approveStory(edited,stamp,3,inventory,same);check(revised.approved.revision===2&&revised.directionApproval===null,'new story revision clears direction approval');
 const native=m.nativeStoryProposal(revised.approved,{hops:3,label:'10 s'});check(native.shots.count===3&&native.story.title==='ใหม่'&&native.frames.includes('Hop 3')&&!native.continuity,'canonical Native proposal without stale native blocking sheet');
+const budgetState={brief:'20s',hops:2,timingPending:{target:20},actingBudget:{brief:'20s',total:20,rows:[{action:'walk'}],guidance:'walk then look'}};
+check(m.storyInputStamp(budgetState,{},[]).actingBudget.guidance==='walk then look','reviewed budget stamp');
+check(!m.storyInputStamp({...budgetState,brief:'other'}, {}, []).actingBudget,'stale brief excludes budget');
+check(!m.storyInputStamp({...budgetState,timingPending:{target:25}}, {}, []).actingBudget,'stale total excludes budget');
+check(m.storyInputStamp({...budgetState,timingPending:null,productionTiming:{target:20}}, {}, []).actingBudget.total===20,'budget retained on timing approval');
 console.log('PASS '+count+' story-first assertions');

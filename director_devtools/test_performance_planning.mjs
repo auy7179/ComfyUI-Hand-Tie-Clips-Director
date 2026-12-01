@@ -17,6 +17,7 @@ reject(()=>m.fitActingBudget([row(1,1)],1.15),'grid');
 reject(()=>m.fitActingBudget([row('',1)],5),'blank');
 const timed='[Shot 1] At 00:00-00:02, @jay walks.\nAt 00:02-00:05, @jay stops. <d>[Thai] สวัสดี</d>';
 check(m.timedActingRows(timed,5)?.length===2,'timed complete');
+check(!m.timedActingRows(timed,5)[1].action.includes('<d>')&&m.timedActingRows(timed,5)[1].dialogue.includes('สวัสดี'),'dialogue separate from action, no duplicate');
 check(m.timedActingRows(timed,6)===null,'incomplete');
 check(m.timedActingRows(timed.replace('00:02-00:05','00:03-00:05'),5)===null,'gap');
 check(m.timedActingRows(timed+'\nuntimed',5)===null,'no omitted prose');
