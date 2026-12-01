@@ -32,7 +32,7 @@ export function durationOptions(target,nativeLabel="10 s",maxHop=30){
 }
 export function approveTiming(candidate,option){
  if(!candidate||candidate.ambiguous||!durationOptions(candidate.target,"10 s",candidate.maxHop??30).some(x=>x.hops===option?.hops&&x.label===option?.label))throw Error("Invalid production timing; choose a supported exact nominal option");
- return {target:candidate.target,hops:option.hops,label:option.label,maxHop:candidate.maxHop??30,source:String(candidate.source||"").slice(0,12000)};
+ return {target:candidate.target,hops:option.hops,label:option.label,maxHop:candidate.maxHop??30,source:String(candidate.source||"").slice(0,12000),...(["exact","approximate","maximum"].includes(candidate.interpretation)?{interpretation:candidate.interpretation,evidence:String(candidate.evidence||""),capEvidence:String(candidate.capEvidence||"")}: {})};
 }
 export function timingFor(state,nativeDuration){
  if(state.timingPending)throw Error("Review and approve Production Timing first");
@@ -72,7 +72,7 @@ export function approveAdaptive(candidate,labels){
  if(labels.some(x=>typeof x!=="string"||!Object.hasOwn(FRAMES,x)||parseInt(x)> (candidate.maxHop??30)))throw Error("Unsupported duration or Max Hop exceeded");
  if(labels.reduce((a,x)=>a+parseInt(x),0)!==candidate.target)throw Error("Hop durations must add up to target nominal seconds");
  if(candidate.hopCount!=null&&candidate.hopCount!==labels.length)throw Error("Adaptive Hop count changed");
- return {mode:"adaptive",target:candidate.target,hops:labels.length,durations:[...labels],maxHop:candidate.maxHop??30,source:String(candidate.source||"").slice(0,12000)};
+ return {mode:"adaptive",target:candidate.target,hops:labels.length,durations:[...labels],maxHop:candidate.maxHop??30,source:String(candidate.source||"").slice(0,12000),...(["exact","approximate","maximum"].includes(candidate.interpretation)?{interpretation:candidate.interpretation,evidence:String(candidate.evidence||""),capEvidence:String(candidate.capEvidence||"")}: {})};
 }
 export function timingSummary(t){
  if(Array.isArray(t?.durations))return t.durations.join(" + ")+" = "+t.target+" s nominal";
