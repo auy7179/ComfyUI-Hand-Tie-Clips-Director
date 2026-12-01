@@ -1049,11 +1049,11 @@ def register():
         # second route is a second place for the "no model selected" answer and
         # the unload policy to drift apart.
         stage = str(body.get("stage") or "develop").strip().lower()
-        if stage not in ("ask", "solve", "propose", "develop", "edit", "song", "director_recommend", "director_route", "director_refs"):
+        if stage not in ("ask", "solve", "propose", "develop", "edit", "song", "director_recommend", "director_route", "director_refs", "director_creative"):
             return web.json_response(
                 {"ok": False,
                  "error": f"unknown stage {stage!r}: "
-                          f"ask, solve, propose, develop, edit, song, director_recommend, director_route, director_refs"},
+                          f"ask, solve, propose, develop, edit, song, director_recommend, director_route, director_refs, director_creative"},
                 status=400)
         # The conversation. Bounded server-side as well as in the panel: a
         # hand-rolled client that posts a thousand turns gets the last twelve,
@@ -1294,7 +1294,7 @@ def register():
         images = []
         missing_mod_vision = []
         start_url = None
-        if stage != "director_refs" and (pinned or start_file):
+        if stage not in ("director_refs", "director_creative") and (pinned or start_file):
             def encode():
                 out = []
                 miss_mods = []
@@ -1322,7 +1322,7 @@ def register():
                 images, missing_mod_vision, start_url = [], [], None
 
         vision_notes = []
-        if stage != "director_refs" and start_file and not start_url:
+        if stage not in ("director_refs", "director_creative") and start_file and not start_url:
             vision_notes.append(
                 f"the start image '{start_file}' could not be read; the draft ignores it")
         if missing_mod_vision:
@@ -1335,7 +1335,7 @@ def register():
 
         async def complete_fn(messages, schema=None):
             nonlocal _plan_calls
-            _temp = (min(0.3,max(0.0,float(conn["temperature"]))) if stage in ("director_recommend","director_route","director_refs")
+            _temp = (min(0.3,max(0.0,float(conn["temperature"]))) if stage in ("director_recommend","director_route","director_refs","director_creative")
                      else min(1.2,float(conn["temperature"]) + 0.1 * _plan_calls))
             _plan_calls += 1
             try:
@@ -1368,6 +1368,9 @@ def register():
                     brief, complete_fn=complete_fn,
                     register=_refs.parse_ref_plan(cur_refs)["refs"],
                     metadata=body.get("director_ref_inventory"), hops=hops)
+            elif stage == "director_creative":
+                from . import director_creative as _creative
+                out = await _creative.plan(brief, kind=body.get("director_creative_kind"), complete_fn=complete_fn)
             elif stage in ("director_recommend", "director_route"):
                 from . import director_recommend as _director_recommend
                 out = await _director_recommend.recommend(

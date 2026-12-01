@@ -41,6 +41,8 @@ export function auditCamera(shot,plan){
   if(!moves[r.move]?.test(beat)&&!(plan.rows.length===1&&moves[r.move]?.test(motion)))out.push('Camera beat '+(i+1)+': motion not explicit ('+r.move+')');
  }
  if(plan.staticCamera&&Object.entries(moves).some(([k,rx])=>!['hold','rack focus'].includes(k)&&rx.test(motion)))out.push('Static camera conflicts with Native motion directive '+motion);
+ if(/\b(?:static|stationary|locked off|fixed camera)\b/.test(motion+' '+beat)&&/\b(?:push(?:es)? in|pull(?:s)? back|dolly in|dolly out)\b/.test(motion+' '+beat)&&plan.staticCamera)out.push('Review conflicting static and moving camera language');
+ if(plan.rows.length>1&&!/\b\d{1,2}:\d{2}(?:\.\d+)?\s*[-–—]\s*\d{1,2}:\d{2}|\b\d+(?:\.\d+)?\s*[-–—]\s*\d+(?:\.\d+)?\s*s\b/.test(beat))out.push('Multiple camera phases lack explicit local ranges');
  if(plan.take==='continuous'&&/\[shot\s+[2-9]\d*\]/i.test(beat))out.push('Continuous camera plan has internal cut markers');
  if(plan.rows.some(r=>r.join==='cut')&&!/\[shot\s+[2-9]\d*\]/i.test(beat))out.push('Camera plan requests internal cut; no explicit cut marker');
  return [...new Set(out)];
