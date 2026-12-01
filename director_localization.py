@@ -1,6 +1,7 @@
 """Separate reviewed display localization. Never writes source rules or refs."""
 import csv, io, json, os, re, tempfile, datetime, hashlib, threading
 from pathlib import Path
+from .director_preview_media import decode_clip, clip_name, clip_path
 LOCK=threading.RLock()
 FIELDS=('label_th','summary_th','description_th','use_th')
 LIMITS=(140,500,4000,500)
@@ -9,7 +10,7 @@ INSTRUCTIONS=('Translate cinematic AI video production catalog metadata into nat
 CJK=re.compile(r'[\u3400-\u9fff\uf900-\ufaff\u3040-\u30ff\U00020000-\U000323af]')
 TH=re.compile(r'[\u0e01-\u0e4e]')
 
-def empty():return {'profile':'new','images':True,'animate':True,'width':420,'rows':{},'previews':{}}
+def empty():return {'profile':'new','images':True,'animate':True,'width':420,'rows':{},'previews':{},'clips':{}}
 def atomic(path,data):
     path.parent.mkdir(parents=True,exist_ok=True)
     fd,tmp=tempfile.mkstemp(dir=path.parent,suffix='.tmp')
@@ -22,6 +23,7 @@ def read(path):
     if not path.exists():return empty()
     d=json.loads(path.read_text(encoding='utf-8-sig'))
     if not isinstance(d,dict) or not isinstance(d.get('rows'),dict) or not isinstance(d.get('previews'),dict):raise ValueError('Localization file invalid; restore backup.')
+    if 'clips' in d and not isinstance(d['clips'],dict):raise ValueError('Preview clip registry invalid; restore backup.')
     return {**empty(),**d}
 def backup(path):
     if path.exists():
@@ -90,6 +92,24 @@ def register():
     from . import director_legacy as legacy
     path=Path(folder_paths.get_user_directory())/'director_studio'/'localization.json'
     routes=PromptServer.instance.routes
+    clips_root=path.parent/'preset_preview_clips'
+    @routes.get('/h3_director/preview_clip')
+    async def get_clip(request):
+        try:
+            from urllib.parse import urlsplit
+            origin=request.headers.get('Origin')
+            if (origin and urlsplit(origin).netloc.lower()!=request.host.lower()) or request.headers.get('Sec-Fetch-Site')=='cross-site':raise ValueError('Cross-origin preview request')
+            remote=request.remote or ''
+            if remote=='::1':remote='127.0.0.1'
+            elif remote.startswith('::ffff:'):remote=remote[7:]
+            legacy.api_base(remote or 'invalid',1234)
+            name=request.query.get('name','')
+            with LOCK:
+                if name not in read(path)['clips'].values():raise ValueError('Unregistered preview clip')
+                f=clip_path(clips_root,name)
+                if not f.is_file():raise ValueError('Missing preview clip')
+            return web.FileResponse(f,headers={'Content-Type':'video/mp4' if f.suffix=='.mp4' else 'video/webm','X-Content-Type-Options':'nosniff','Cache-Control':'private, max-age=3600'})
+        except Exception:return web.json_response({'error':'Preview clip unavailable'},status=404)
     @routes.get('/h3_director/localization')
     async def get(request):
         try:return web.json_response({'state':read(path),'catalog':legacy.read_catalog(request.query.get('refresh')=='1')})
@@ -119,6 +139,21 @@ def register():
                     state.update(profile=d['profile'],images=bool(d.get('images')),animate=bool(d.get('animate')),width=max(240,min(720,int(d.get('width',420)))))
                 elif action=='reset':
                     b=backup(path);state['rows']={};state['profile']='new'
+                elif action=='preview_clip':
+                    if k not in idx:raise ValueError('Unknown key')
+                    if d.get('remove') is True:
+                        b=backup(path);state['clips'].pop(k,None)
+                    else:
+                        data=decode_clip(d.get('data'),d.get('ext'));name=clip_name(data,d['ext']);f=clip_path(clips_root,name)
+                        clips_root.mkdir(parents=True,exist_ok=True)
+                        if not f.exists():
+                            fd,tmp=tempfile.mkstemp(dir=clips_root,suffix='.tmp')
+                            try:
+                                with os.fdopen(fd,'wb') as out:out.write(data)
+                                os.replace(tmp,f)
+                            finally:
+                                if os.path.exists(tmp):os.unlink(tmp)
+                        b=backup(path);state['clips'][k]=name
                 elif action=='preview_image':
                     if k not in idx:raise ValueError('Unknown key')
                     if d.get('path'):state['previews'][k]=preview_path(d['path'],Path(folder_paths.get_input_directory()))
