@@ -80,14 +80,14 @@ def decode(raw, registry, scopes, subjects, pool, validate):
     validate({"summary":"row","directions":[row]},pool,scopes,subjects)
     return row
 
-def missing_coverage(accepted, batch, full):
+def missing_coverage(accepted, batch, full, beat_aware=False):
     if not full:
         return set()
     # A global direction is effective for all hops; otherwise each hop
     # needs its own camera/light decision. Global alone covers single clips.
     targets = [s for s in batch if s!="global"] or ["global"]
     return {(s,c) for s in targets for c in ("camera","light")
-            if ("global",c) not in accepted and (s,c) not in accepted}
+            if (s,c) not in accepted and (beat_aware or ("global",c) not in accepted)}
 
 def pair_list(pairs):
     return [list(p) for p in sorted(pairs,key=lambda p:(0 if p[0]=="global" else int(p[0]),p[1]))]
@@ -108,6 +108,7 @@ async def recommend_tools(brief, *, complete_fn, payload, thread, hops, scopes, 
     accepted, trace, omitted, warnings = {},[],[],[]
     failed, unmapped, summaries = set(),0,[]
     full = bool(payload.get("full")) and requested is None
+    beat_aware = payload.get("beat_aware") is True and hops > 1
     system = ("You are the Director's tool selector, not the conversational writer. Return only JSON. "
               "Choose request-local tool codes, never native IDs, category strings or FIX values as output fields. "
               "Use the user's language for summary and reasons. Preserve supplied references, identity, wardrobe, language and voice. "
@@ -141,6 +142,8 @@ async def recommend_tools(brief, *, complete_fn, payload, thread, hops, scopes, 
                     "otherwise text is empty. AUTO is an intentional no-preset choice; INHERIT is only for a hop. "
                     "Consider camera and light per effective hop; omit irrelevant extras. "
                     "Explain the actual chosen labels/rules. If required_pairs is present, return only those exact pairs.")
+            if beat_aware:
+                task += " For each numeric scope in this request make an explicit camera and light decision from that Hop acting beat (even if Global exists). Use INHERIT with a scene-specific reason for a suitable shared direction; use CUSTOM when no candidate fits. Do not force preset variation merely to fill rows. Distinguish camera subject, shot size, motivated focus/reveal and reaction from shared visual style. "
             if attempt:
                 task += " Correct only rejected or missing selections; preserve accepted settings. Previous issues: "+json.dumps(
                     trace[-1].get("issues",[]) if trace else [],ensure_ascii=False)
@@ -194,7 +197,7 @@ async def recommend_tools(brief, *, complete_fn, payload, thread, hops, scopes, 
                 issues.append({"index":None,"pair":None,"error":str(exc)[:500]})
             record["issues"]=issues
             record["accepted_count"]=len(set(accepted)-before)
-            needed=(pending|missing_coverage(accepted,batch,full)|
+            needed=(pending|missing_coverage(accepted,batch,full,beat_aware)|
                     ((original_targets or set())-set(accepted)))-set(accepted)
             if not needed and not unknown and not prior_invalid_json and set(accepted)-before:
                 break
@@ -202,7 +205,7 @@ async def recommend_tools(brief, *, complete_fn, payload, thread, hops, scopes, 
                 # If a response had no identifiable row, retry the full batch
                 # (or original explicit retry scope) rather than guess a category.
                 target_pairs=needed if needed and not prior_invalid_json else original_targets
-        needed=(pending|missing_coverage(accepted,batch,full)|
+        needed=(pending|missing_coverage(accepted,batch,full,beat_aware)|
                 ((original_targets or set())-set(accepted)))-set(accepted)
         failed.update(needed)
         unmapped+=max(unknown,1 if prior_invalid_json else 0)

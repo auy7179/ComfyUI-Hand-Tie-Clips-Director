@@ -35,6 +35,15 @@ export function shortlist(catalog,query,{hops=1,cast=0,policy=recommendationPoli
  // Core pools always shown, zero score not evidence of relevance. AI may abstain.
  return [...CORE,...OPTIONAL].flatMap(cat=>ranked.filter(x=>x.p.category===cat&&(CORE.includes(cat)||x.score>=5)).sort((a,b)=>b.score-a.score).slice(0,CORE.includes(cat)?5:2).map(x=>x.p));
 }
+// Keep the common look candidates, then add beat-local options in round-robin
+// order. The backend accepts at most 100 candidates. No invented IDs.
+export function beatShortlist(catalog,query,beats,options={}){
+ const base=shortlist(catalog,query,options),out=new Map(base.map(p=>[p.key,p]));
+ if(!Array.isArray(beats)||!beats.length)return [...out.values()].slice(0,100);
+ const local=beats.slice(0,24).map(b=>shortlist(catalog,[b.location,b.start,b.action,b.acting,b.end,b.sound].filter(Boolean).join(" "),options).filter(p=>["camera","lens","light","ambience","pose","combat","fx"].includes(p.category)));
+ for(let i=0;i<12&&out.size<100;i++)for(const list of local){const p=list[i];if(p&&!out.has(p.key)&&out.size<100)out.set(p.key,p)}
+ return [...out.values()].slice(0,100);
+}
 export function catalogEntry(catalog,key,category,id){
  const matches=catalog.filter(p=>!p.metadataOnly&&p.key===key&&p.category===category&&String(p.id)===String(id));
  if(matches.length!==1)throw Error("Missing/ambiguous catalog identity: "+category+" / "+id);

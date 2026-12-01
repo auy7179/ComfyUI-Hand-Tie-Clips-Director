@@ -31,6 +31,14 @@ class RefTests(unittest.TestCase):
         result=asyncio.run(m.suggest("test",complete_fn=complete,register=self.register,metadata=self.meta,hops=1))
         self.assertTrue(result["ok"])
         self.assertEqual(result["attempts"],2)
+    def test_diagnostic(self):
+        async def complete(messages,schema=None):
+            return json.dumps(self.plan(subjectsPresent=[],subjectsAbsent=[]))
+        result=asyncio.run(m.suggest("test",complete_fn=complete,register=self.register,metadata=self.meta,hops=1))
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["attempts"],2)
+        self.assertIn("Hop 1",result["error"])
+        self.assertEqual(len(result["errors"]),2)
     def test_subject_consistency(self):
         inv=self.inv+[{"tag":"body","subject":1,"type":"identity","configured":True}]
         with self.assertRaises(ValueError): m.validate_plan(self.plan(subjectsAbsent=["body"]),inv,1)

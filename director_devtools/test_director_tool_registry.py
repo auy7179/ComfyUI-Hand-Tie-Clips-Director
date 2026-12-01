@@ -56,6 +56,7 @@ for invalid in [selection("1","CAM_01","LIGHT_01"),selection("1","CAM_01","CAM_A
     else:
         raise AssertionError(invalid)
 check(reg.missing_coverage({("global","camera"):{}},scopes,True)=={("1","light"),("2","light"),("3","light")})
+check(reg.missing_coverage({("global","camera"):{} ,("global","light"):{}},scopes,True,True)=={(s,c) for s in ("1","2","3") for c in ("camera","light")})
 props=reg.schema_for(registry,scopes,subjects)["properties"]["selections"]["items"]["properties"]
 check("category" not in props and "value" not in props and "CAM_01" in props["tools"]["items"]["enum"])
 
@@ -92,6 +93,8 @@ async def main():
     check(out["ok"] and not out["director_partial"] and out["attempts"]==2)
     out,_=await run([reply(selection("global","CAM_01"),selection("global","LIGHT_01"),selection("1","UNKNOWN"))])
     check(out["ok"] and out["director_unmapped"]==1 and out["director_partial"])
+    out,_=await run([reply(selection("global","CAM_01"),selection("global","LIGHT_01"))],{"beat_aware":True})
+    check(out["ok"] and out["director_partial"] and len(out["director_failed_pairs"])==6)
     out,_=await run(["not JSON"])
     check(not out["ok"] and out["attempts"]==2)
     out,_=await run([reply(selection("1","CAM_01"))],{"retry_pairs":[["1","wardrobe"]]})

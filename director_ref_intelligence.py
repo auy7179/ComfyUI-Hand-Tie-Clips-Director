@@ -67,7 +67,7 @@ def validate_plan(value, inventory, count):
             raise ValueError("Hops must be ordered and complete")
         p,a,u=(tags(row[k],identities) for k in ("subjectsPresent","subjectsAbsent","subjectsUnknown"))
         if set(p)|set(a)|set(u)!=identities or len(p)+len(a)+len(u)!=len(identities):
-            raise ValueError("Classify every known identity exactly once")
+            raise ValueError(f"Hop {i}: classify every known identity exactly once")
         states={}
         for state, group in (("present",p),("absent",a),("unknown",u)):
             for tag in group:
@@ -77,11 +77,11 @@ def validate_plan(value, inventory, count):
                 states[subject]=state
         visual=tags(row["visualTags"],allowed)
         if len(visual)>9 or set(visual)&set(a):
-            raise ValueError("Too many rows or selected absent identity")
+            raise ValueError(f"Hop {i}: too many rows or selected absent identity")
         if row["joinIntent"] not in (("start",) if i==1 else ("continuous","cut","unknown")):
-            raise ValueError("Invalid scene join intent")
+            raise ValueError(f"Hop {i}: invalid scene join intent")
         if row["voiceIntent"] not in ("silent","speaking","unknown") or type(row["faceReentry"]) is not bool:
-            raise ValueError("Invalid voice or face intent")
+            raise ValueError(f"Hop {i}: invalid voice or face intent")
         clean.append({**row,"sceneId":bounded(row["sceneId"],80),"reason":bounded(row["reason"],500)})
     missing=value["missingAssets"]
     if not isinstance(missing,list) or len(missing)>24:
@@ -104,6 +104,7 @@ async def suggest(brief, *, complete_fn, register, metadata, hops):
             "continuous/cut/unknown afterwards; stable sceneId across same scene. Short reasons in requested language.")
     question=str(brief)[:48000]+"\nREFERENCE INVENTORY (metadata only): "+json.dumps(inventory,ensure_ascii=False)+"\nHop count: "+str(hops)
     feedback=""
+    errors=[]
     for attempt in range(2):
         reply=await complete_fn([{"role":"system","content":system},{"role":"user","content":question+feedback}],schema=SCHEMA)
         try:
@@ -117,5 +118,7 @@ async def suggest(brief, *, complete_fn, register, metadata, hops):
             plan=validate_plan(data,inventory,hops)
             return {"ok":True,"director_ref_preview":plan,"text":"Reference suggestion ready (metadata only; Native unchanged).","attempts":attempt+1,"warnings":[]}
         except (ValueError,TypeError,KeyError,IndexError) as exc:
-            feedback="\nPrevious output rejected: "+str(exc)[:250]+". Return a complete corrected JSON object."
-    return {"ok":False,"error":"Reference suggestion failed validation after 2 attempts.","warnings":[]}
+            detail=str(exc)[:250] or type(exc).__name__
+            errors.append("Attempt "+str(attempt+1)+": "+detail)
+            feedback="\nPrevious output rejected: "+detail+". Return a complete corrected JSON object."
+    return {"ok":False,"error":"Reference suggestion failed validation after 2 attempts. "+errors[-1],"errors":errors,"attempts":2,"warnings":[]}
