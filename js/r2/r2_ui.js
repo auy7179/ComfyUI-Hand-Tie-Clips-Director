@@ -241,7 +241,7 @@ export function mountR2(node) {
     function syncSharedTools(){
       const mode=sharedPreviewMode(tab),visible=!collapsed&&mode.visible;
       sharedTools.hidden=!visible;sharedTools.style.display=visible?"flex":"none";
-      sharedWriterHost.hidden=!mode.nativeControls;sharedWriterHost.style.display=mode.nativeControls?'':'none';sharedCombo.hidden=!mode.nativeControls;sharedCombo.style.display=mode.nativeControls?'':'none';
+      sharedWriterHost.hidden=!mode.nativeControls;sharedWriterHost.style.display=mode.nativeControls?'':'none';sharedCombo.hidden=!mode.nativeControls;sharedCombo.style.display=mode.nativeControls?'':'none';sharedLibrary.hidden=tab==='refs';sharedLibrary.style.display=tab==='refs'?'none':'';
       sharedLabel.textContent=tab==="director_assist"?"AI Assist · "+(directorAssistPane?.scopeLabel?.()||"Global"):mode.label;
       sharedTools.style.background=tab==="director_assist"?"#353044":"";
       sharedTools.style.borderColor=tab==="director_assist"?"#615674":"";
