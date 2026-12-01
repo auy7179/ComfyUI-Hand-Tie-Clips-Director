@@ -1,0 +1,13 @@
+{
+  "version": "0.1.1-dev-interactive-shell-p2",
+  "files": {
+    "LICENSE": "c4af3a92a9eda67c673f36d97eef6b8b1d576f2bd29eb30a119d7ec26ddfb1b3",
+    "NEXT_VERSION.json": "7c8c8d1a502793a683b002424ca53f301321f7f7a97b2f3e15c4d2e7ba26820d",
+    "__init__.py": "05d334d0ca0dc9987adfcc6d04c043d1b42c90a62ca60c3745a6e8c8a4825bb1",
+    "bridge.py": "237fcb666b2c4f18b81722451e76ea755e6a3d5f589a42ccae249bc7caf94e5b",
+    "foundation.py": "0447d2356817f58aecb7315a306de7d8dac43a032e0e4fab650c22427451dc24",
+    "studio_api.py": "0e75b7c4935c21616a75504f77a0e00202d6edde439620651083ee51d94d8240",
+    "web/studio.css": "05de858f9182f52716c57ebeff6c8fa2c005fa9806f43bc5b983de33adf8908c",
+    "web/studio.js": "9cb7bf027188ac5368a6e36a3a36a743459fbf56f58774db0f20a6ef33ddcd50"
+  }
+}

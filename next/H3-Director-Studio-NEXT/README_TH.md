@@ -1,16 +1,20 @@
-# H3 Director Studio NEXT — Foundation P1
+# H3 Director Studio NEXT — Phase 1 P2
 
-Version `0.1.0-dev-foundation-p1` · integration-test-required. Independent package, no UI or native rendering yet. Does not register a duplicate node or route. Do not install the entire legacy fork a second time. MIT; independent implementation, no Lite source copied.
+Version `0.1.1-dev-interactive-shell-p2` · integration-test-required. UI shell and independent production storage, NOT an AI Writer or renderer. Native and legacy Director remain unchanged. MIT; independent implementation, no Lite source copied.
 
-## ทดลองแบบไม่แก้ ComfyUI
+## เปิดใช้บน Windows (ไม่ต้องไล่โค้ด)
 
-```powershell
-python -m unittest discover -s tests -v
-python probe_native.py --port 8188
-```
+1. Extract the entire release ZIP outside `custom_nodes`, or use the `next` directory of the `director-next` checkout. Keep installer and package together. Do not install the whole fork again. Run `CHECK_VERSION.cmd`, enter the intended ComfyUI root (contains `main.py` and `custom_nodes`), and verify the printed target. `NEXT_COMFY_ROOT` and `NEXT_PYTHON` override prompts; known embedded Python/venv locations are searched before asking for a full executable path. The default offered root is Pixaroma; select another root if using Dasiwa or another install.
+2. Close ComfyUI completely, run `DEPLOY_NEXT.cmd`, use the same root, type `DEPLOY` only if CHECK OK and target correct. Restart ComfyUI, open its local browser URL (127.0.0.1 or localhost, actual port), Ctrl+Shift+R.
+3. Add node by searching `H3 Director Studio NEXT` (category H3 Director NEXT). Click `Open Director NEXT`. No model wiring or Queue needed to open the launcher. It has no rendering outputs.
+4. Create FILM / CLIP production, title, Thai brief, test ref (Asset ID `jay`, Label `JAY`), Add note, manual Script. Click Save. Switch to MUSIC VIDEO, create another production, enter a different brief and Save; then return to FILM. Repeat SWAP, close/reopen, reload. Confirm previous drafts and refs are retained. Unsaved edits need Save or explicit discard; unsubmitted note/ref inputs are not persisted.
+5. Click Check Native. The live `/object_info` schema is read only, not a sampling test. Compatible shape does NOT prove installed SHA, actual member/voice/cache compatibility, or queue readiness. WRITE/RENDER stay disabled. REFS are test IDs, not a real media library; Notes are not LLM chat. Planned inspector rows are not functional controls.
+6. If problems, send screenshot of the modal status, ComfyUI startup console and CHECK result. To revert, close ComfyUI, run `ROLLBACK_NEXT.cmd`, select same root and type `ROLLBACK`. First-install rollback archives the installed package; later rollback restores the prior managed package. NEXT production data is left intact.
 
-Use the Python executable already available on the local machine (ComfyUI venv/embedded Python if applicable). `probe_native.py` only GETs localhost object_info; output may be copied to support, not a render proof. It can accept `--fixture object_info.json`. Native schema presence does not establish installed SHA, voice/member support or runtime compatibility. No automatic queue or render; `queue_allowed` always false. `Store` uses a caller-chosen NEXT-only directory, not native media settings. Save uses revision CAS, atomic file replace, a last-good version, and exclusive lock. A leftover lock requires offline recovery after checking no writer runs. This is not a crash-journal or multi-user DB. Full typed scene/beat/dialogue/voice and UI are later phases.
+## Developer notes
 
-`bridge.export_candidate` accepts explicit native plan fixtures and a Comfy API graph snapshot; it only replaces `shot_plan` and `ref_plan` in a copy, preserves connections/settings and exposes stale-dependency checks. It does not certify graph execution, compile creative IR, verify file loading, native parser, strict voice, actual cache, output timing, or MV/SWAP/Hand-tie. Static timing arithmetic is baseline continuous join only. Do not queue exported graphs as if certified. Runtime test must use real installed ComfyUI/native, with explicit user consent.
+Local-only `/director_next/v1/studio` POST with loopback peer/host, same-origin checks and custom header; no new queue routes or graph mutation. LAN/proxy/remote browser sessions deliberately unsupported in P2. Data is stored under ComfyUI user directory `director_next/productions` (per-production JSON, revision CAS, explicit last-good restore). A leftover lock requires offline inspection. UI uses a scoped dialog and unique node identity; schema v1 unchanged from P1. No asset migration, provider credentials, private media or legacy changes.
 
-Legacy branch remains untouched. New code under `next/H3-Director-Studio-NEXT` only. Source comparison and local tests precede next increments. No deploy needed for this CLI spike; later package installer must use separate target and verified manifest/rollback. No dependency installation required beyond Python 3.10+ standard library.
+Installer copies only runtime allowlist plus manifest, verifies SHA-256 before/after, stores prior package outside custom_nodes (`user/director_next_install_backups` under chosen root). No source overwrite, no cache changes. Only one install/rollback at a time, ComfyUI closed. Not crash-journaled; stop and inspect backups if interrupted. Legacy deployment scripts must never target NEXT.
+
+Optional developer verification: `python -m unittest discover -s tests -v` inside package (aiohttp installed by ComfyUI); `node --check web/studio.js`; `python tests/browser_smoke.py` requires Playwright/Chromium, uses a mocked Comfy frontend and real local test API, not GPU. `probe_native.py --port 8188` remains available in source. Python 3.10+ installer uses stdlib. Actual Windows launcher, live ComfyUI frontend and GPU integration still require acceptance.
