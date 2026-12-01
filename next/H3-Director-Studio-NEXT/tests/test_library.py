@@ -87,4 +87,29 @@ class LibraryTest(unittest.TestCase):
         with self.assertRaises(ValueError):store.duplicate('film-a','film-c',0)
         with self.assertRaises(ValueError):store.duplicate('film-a','film-b',1)
 
+    def test_shared_organization_cas_and_source_unchanged(self):
+        self.write([{'file':'shirt.png','role':'prop'}],{'image:shirt.png':{'asset_type':'wardrobe'}})
+        before=(self.bank.read_bytes(), self.registry.read_bytes())
+        aid=api.read_library(self.root)['assets'][0]['asset_id']
+        org=api.dispatch(self.root,{'action':'library_org'})
+        self.assertFalse(self.root.exists())
+        org['assets'][aid]={'group':'ชุดลำลอง','tags':['black','streetwear'],'favorite':True}
+        org['collections']=[{'id':'daily','name':'Daily','asset_ids':[aid]}]
+        saved=api.dispatch(self.root,{'action':'save_library_org','organization':org,'expected_revision':0})
+        self.assertEqual(saved['revision'],1)
+        self.assertEqual(api.read_organization(self.root),saved)
+        with self.assertRaisesRegex(ValueError,'stale'):api.save_organization(self.root,org,0)
+        p=f.Store(self.root).create('film','film');f.Store(self.root).create('mv','mv')
+        self.assertEqual(api.read_organization(self.root),saved)
+        self.assertEqual(p['refs'],[])
+        self.assertEqual(before,(self.bank.read_bytes(),self.registry.read_bytes()))
+
+    def test_organization_invalid_rows(self):
+        org=api.read_organization(self.root)
+        with self.assertRaises(ValueError):api.save_organization(self.root,{**org,'assets':{'../bad':{}}},0)
+        aid='asset-'+'a'*32
+        org['assets'][aid]={'group':'Casual','tags':['a','a'],'favorite':True}
+        with self.assertRaises(ValueError):api.save_organization(self.root,org,0)
+        self.assertEqual(api.read_organization(self.root)['revision'],0)
+
 if __name__=='__main__': unittest.main()

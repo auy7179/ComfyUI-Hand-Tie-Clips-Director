@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 from urllib.parse import urlsplit
 from aiohttp import web
-from .foundation import Store, valid_id, digest, validate
+from .foundation import Store, valid_id, digest, validate, require, atomic_write, canonical
 from .bridge import probe
 
 VERSION = json.loads(Path(__file__).with_name('NEXT_VERSION.json').read_text(encoding='utf-8'))
@@ -161,12 +161,75 @@ def review_refs(root, production):
     return {'id':p['id'], 'revision':p['revision'], 'issues':issues, 'media_verified':False, 'queue_allowed':False}
 
 
+# NEXT-only shared organization. Asset identity stays keyed by the immutable
+# source/file-derived asset_id. No writes to Native Bible or profiles.
+def validate_organization(value):
+    require(isinstance(value, dict) and set(value) == {'schema','revision','assets','collections'}, 'invalid library organization')
+    require(type(value['schema']) is int and value['schema'] == 1, 'unsupported library schema')
+    require(type(value['revision']) is int and value['revision'] >= 0, 'invalid library revision')
+    require(isinstance(value['assets'],dict) and len(value['assets']) <= 4000, 'invalid asset metadata')
+    require(isinstance(value['collections'],list) and len(value['collections']) <= 200, 'invalid collections')
+    def label(s, limit, empty=False):
+        require(isinstance(s,str) and len(s) <= limit and (empty or bool(s.strip())) and all(ord(c)>=32 for c in s), 'invalid group/tag/name')
+    def asset_id(s):
+        valid_id(s); require(s.startswith('asset-') and len(s)==38 and all(c in '0123456789abcdef' for c in s[6:]), 'invalid catalog asset id')
+    for aid, m in value['assets'].items():
+        asset_id(aid); require(isinstance(m,dict) and set(m)=={'group','tags','favorite'}, 'invalid asset metadata row')
+        label(m['group'],100,True);require(type(m['favorite']) is bool, 'invalid favorite')
+        require(isinstance(m['tags'],list) and len(m['tags'])<=24, 'invalid tags')
+        for t in m['tags']: label(t,60)
+        require(len(set(m['tags']))==len(m['tags']), 'duplicate tags')
+    ids=set()
+    for c in value['collections']:
+        require(isinstance(c,dict) and set(c)=={'id','name','asset_ids'}, 'invalid collection')
+        cid=valid_id(c['id']);require(cid not in ids,'duplicate collection id');ids.add(cid);label(c['name'],120)
+        require(isinstance(c['asset_ids'],list) and 0 < len(c['asset_ids']) <= 2000, 'invalid collection assets')
+        for aid in c['asset_ids']: asset_id(aid)
+        require(len(set(c['asset_ids']))==len(c['asset_ids']), 'duplicate collection asset')
+    data=canonical(value);require(len(data.encode('utf-8'))<=2*1024*1024,'library organization too large')
+    return json.loads(data)
+
+
+def org_root(root):
+    parent=Path(root).parent
+    target=parent/'library'
+    require(not parent.is_symlink() and not target.is_symlink(),'unsafe library organization directory')
+    return target
+
+
+def read_organization(root):
+    path=org_root(root)/'organization.json'
+    require(not path.is_symlink(),'unsafe library organization file')
+    if not path.exists():return {'schema':1,'revision':0,'assets':{},'collections':[]}
+    with path.open('rb') as f:
+        data=f.read(2*1024*1024+1)
+    require(len(data)<=2*1024*1024,'library organization too large')
+    return validate_organization(json.loads(data))
+
+
+def save_organization(root, value, expected_revision):
+    value=validate_organization(value)
+    store=Store(org_root(root))
+    with store.locked('organization'):
+        old=read_organization(root)
+        require(type(expected_revision) is int and old['revision']==expected_revision==value['revision'],'stale library organization')
+        value['revision']+=1
+        atomic_write(store.path('organization','.last-good.json'),old)
+        atomic_write(store.path('organization'),value)
+        require(read_organization(root)==value,'library readback failed')
+    return value
+
+
 def dispatch(root, body):
     if not isinstance(body, dict):
         raise ValueError('request must be an object')
     action = body.get('action')
     if action == 'library':
         return read_library(root)
+    if action == 'library_org':
+        return read_organization(root)
+    if action == 'save_library_org':
+        return save_organization(root,body['organization'],body['expected_revision'])
     if action == 'review_refs':
         return review_refs(root, body['production'])
     if action == 'probe':
