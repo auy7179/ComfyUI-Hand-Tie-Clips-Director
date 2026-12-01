@@ -1,0 +1,20 @@
+import {readFile} from 'node:fs/promises';
+const url=s=>'data:text/javascript;base64,'+Buffer.from(s).toString('base64');
+const core=url(await readFile(new URL('../js/director/performance_planning.js',import.meta.url),'utf8'));
+const m=await import(url((await readFile(new URL('../js/director/performance_editor.js',import.meta.url),'utf8')).replace("'./performance_planning.js'",JSON.stringify(core))));
+let n=0;const check=(b,l)=>{if(!b)throw Error(l);n++};const reject=(fn,l)=>{let bad=false;try{fn()}catch{bad=true}check(bad,l)};
+class E{constructor(tag){this.tag=tag;this.style={};this.children=[];this.value='';this.checked=false;this.textContent=''}append(...xs){this.children.push(...xs)}replaceChildren(...xs){this.children=xs}}
+globalThis.document={createElement:t=>new E(t)};
+const flat=e=>[e,...e.children.flatMap(flat)],find=(root,label)=>flat(root).find(x=>x.tag==='button'&&x.textContent===label);
+const b=m.createActingBudgetEditor({total:5,master:true});reject(()=>b.guidance(),'empty beat');
+const a=flat(b.root).find(x=>x.tag==='textarea');a.value='Jay turns';a.oninput();check(b.guidance().includes('Jay turns'),'entered action');
+find(b.root,'+ Acting Beat').onclick();check(b.rows().length===2,'add beat');
+reject(()=>b.guidance(),'new beat empty');
+const initial={staticCamera:true,rows:[{duration:5,size:'medium',move:'hold',angle:'eye level',speed:'smooth',focus:'track target',join:'continue',target:'@jay',reason:'reaction',preset:'c1'}]};
+const c=m.createCameraBuildEditor({total:5,take:'continuous',initial,catalog:[{key:'c1',category:'camera',label:'Static medium'}]});
+check(c.plan().staticCamera&&c.plan().rows.length===1,'reload static card');
+check(c.guidance().includes('Static medium'),'catalog label');
+check(initial.rows[0].preset==='c1','initial not mutated');
+find(c.root,'+ Camera Beat').onclick();reject(()=>c.plan(),'exceeds total / incomplete');
+const missing=m.createCameraBuildEditor({total:5,initial,catalog:[]});reject(()=>missing.plan(),'missing catalog');
+console.log('PASS '+n+' performance editor mock assertions');

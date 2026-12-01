@@ -1,0 +1,37 @@
+import {taggedDialogue,fitActingBudget,timedActingRows,budgetGuidance,validateCameraBuild,cameraGuidance,CAMERA_SIZES,CAMERA_MOVES,CAMERA_ANGLES,CAMERA_SPEEDS,CAMERA_FOCUS} from './performance_planning.js';
+const el=(tag,label)=>{const n=document.createElement(tag);if(label!=null)n.textContent=label;return n};
+const button=(label,fn)=>{const b=el('button',label);b.type='button';b.className='h3e-btn';b.onclick=fn;return b};
+const group=()=>{const e=el('div');e.style.cssText='display:flex;flex-wrap:wrap;gap:6px;align-items:center';return e};
+const field=(label,input)=>{const e=el('label');e.style.cssText='display:flex;flex-direction:column;gap:3px;min-width:100px;flex:1';e.append(el('small',label),input);return e};
+const number=(v,min=.5)=>{const e=el('input');e.type='number';e.min=String(min);e.step='0.1';e.value=String(v);return e};
+const input=(v,placeholder='')=>{const e=el('input');e.type='text';e.value=v||'';e.placeholder=placeholder;return e};
+const area=v=>{const e=el('textarea');e.rows=2;e.value=v||'';return e};
+const select=(values,v)=>{const e=el('select');for(const x of values){const o=el('option',typeof x==='string'?x:x.label);o.value=typeof x==='string'?x:x.value;e.append(o)}e.value=v;return e};
+const box=()=>{const d=el('div');d.style.cssText='display:flex;flex-direction:column;gap:7px;min-width:0;padding:8px;border:1px solid #71869a66;border-radius:6px';return d};
+function reorder(rows,i,step){const j=i+step;if(j<0||j>=rows.length)return;[rows[i],rows[j]]=[rows[j],rows[i]]}
+export function createActingBudgetEditor({total,beat='',initial=null,master=false}={}){
+ const root=box(),list=box(),summary=el('small'),output=el('pre');output.style.cssText='white-space:pre-wrap;max-height:180px;overflow:auto';
+ const parsed=timedActingRows(beat,total);
+ let rows=initial?.length?JSON.parse(JSON.stringify(initial)):parsed||[{duration:total,action:master?'':beat,dialogue:taggedDialogue(beat).join(' '),actionMin:0,parallel:false}];
+ root.append(el('strong','Beat Fitter / งบเวลาการแสดง'),el('small','เวลารวม '+total+'s · ประมาณบทพูดไทย/อังกฤษ · กำหนดเวลาขั้นต่ำของ Action เอง · ไม่บีบเวลาเมื่อไม่พอ'),el('small',parsed?'อ่านช่วงเวลาเดิมได้ครบ':'เพิ่ม Acting Beat เอง ไม่เดาจุดตัด; ตรวจบทพูดที่ไม่ได้อยู่ใน <d> ด้วย'),list);
+ const read=()=>fitActingBudget(rows,total);
+ const refresh=()=>{try{const r=read();summary.textContent=r.status==='infeasible'?'ไม่พอเวลา / Needs '+r.required+'s · ขาด '+r.shortfall+'s':'ขั้นต่ำประมาณ '+r.required+'s / '+total+'s · '+(r.status==='fits'?'Fits':'Proposed fit');output.textContent=r.status==='infeasible'?'ปรับเรื่องหรือเพิ่มเวลารวม ไม่ลดต่ำกว่าขั้นต่ำ':r.rows.map(x=>'Beat '+x.index+': '+x.start.toFixed(1)+'–'+x.end.toFixed(1)+'s · min '+x.min.toFixed(1)+'s · speech ~'+x.speech+'s').join('\n')}catch(e){summary.textContent=e.message;output.textContent=''}};
+ function draw(){list.replaceChildren();rows.forEach((r,i)=>{const card=box(),head=group();head.append(el('strong','Beat '+(i+1)),button('↑',()=>{reorder(rows,i,-1);draw()}),button('↓',()=>{reorder(rows,i,1);draw()}),button('×',()=>{if(rows.length>1){rows.splice(i,1);draw()}}));const a=area(r.action),d=area(r.dialogue),dur=number(r.duration),min=number(r.actionMin,0),par=el('input');par.type='checkbox';par.checked=r.parallel;for(const [e,k] of [[a,'action'],[d,'dialogue'],[dur,'duration'],[min,'actionMin']])e.oninput=()=>{r[k]=e.type==='number'?e.value:e.value;refresh()};par.onchange=()=>{r.parallel=par.checked;refresh()};const fields=group();fields.append(field('เวลาที่วางไว้ (s)',dur),field('Action ขั้นต่ำ (s)',min),field('พูดพร้อม Action',par));card.append(head,field('Acting / เหตุการณ์',a),field('บทพูด (คำเดิม)',d),fields);list.append(card)});refresh()}
+ const tools=group();tools.append(button('+ Acting Beat',()=>{if(rows.length<48){rows.push({duration:1,action:'',dialogue:'',actionMin:.5,parallel:false});draw()}}),button('Fit / ประเมินเวลา',refresh));root.append(tools,summary,output);draw();
+ return {root,report:read,rows:()=>JSON.parse(JSON.stringify(rows)),guidance:()=>{if(rows.some(r=>!String(r.action||'').trim()&&!String(r.dialogue||'').trim()))throw Error('กรอกการแสดงหรือบทพูดทุก Beat');const g=budgetGuidance(read());if(g.length>12000)throw Error('Acting budget too long; use concise beat notes');return g}};
+}
+export function createCameraBuildEditor({total,take='auto',initial=null,catalog=[],presetLabel=p=>p.label}={}){
+ const root=box(),list=box(),summary=el('small');let cards=initial?.rows?.length?JSON.parse(JSON.stringify(initial.rows)):[];let staticCamera=!!initial?.staticCamera;
+ const fresh=()=>({duration:Math.min(total,2),size:'medium',move:'hold',angle:'eye level',speed:'smooth',focus:'track target',join:'continue',target:'',reason:'',preset:''});
+ const catalogRows=catalog.filter(p=>p.category==='camera'&&!p.metadataOnly).slice(0,2000);
+ const valid=()=>{const checked=validateCameraBuild(cards,total,{take,staticCamera});for(const row of checked.rows)if(row.preset&&!catalogRows.some(p=>String(p.key)===row.preset))throw Error('Camera catalog preset missing; refresh catalog or clear selection');return checked};
+ function refresh(){try{const p=valid();summary.textContent=p.rows.length+' Camera Beats · '+p.total+'s · Ready / พร้อม'}catch(e){summary.textContent=e.message}}
+ root.append(el('strong','CAM Build / วางกล้องตามบีท'),el('small','เวลา '+total+'s (nominal) · '+take+' · การตัดภาพไม่เท่ากับการแบ่ง Hop · เป็นคำแนะนำ Writer ไม่ใช่การตั้ง Renderer'),list);
+ const staticBox=el('input');staticBox.type='checkbox';staticBox.checked=staticCamera;staticBox.onchange=()=>{staticCamera=staticBox.checked;refresh()};
+ function draw(){list.replaceChildren();cards.forEach((r,i)=>{const card=box(),head=group();head.append(el('strong','Camera Beat '+(i+1)),button('↑',()=>{reorder(cards,i,-1);draw()}),button('↓',()=>{reorder(cards,i,1);draw()}),button('×',()=>{cards.splice(i,1);draw()}));const g=group();const joins=i&&take!=='continuous'?['continue','cut']:['continue'];if(!joins.includes(r.join))joins.push(r.join);const fields=[['duration','Duration (s)',number(r.duration)],['size','Shot size',select(CAMERA_SIZES,r.size)],['angle','Angle',select(CAMERA_ANGLES,r.angle)],['move','Move',select(CAMERA_MOVES,r.move)],['speed','Speed',select(CAMERA_SPEEDS,r.speed)],['focus','Focus',select(CAMERA_FOCUS,r.focus)],['join','Join',select(joins,r.join)],['target','เป้าหมาย / Target',input(r.target,'@jay / face / glass')],['reason','เหตุผล / Motivation',input(r.reason,'เผยเหตุการณ์หรืออารมณ์')]];
+ const choices=[{value:'',label:'No preset / ไม่ใช้'},...catalogRows.map(p=>({value:String(p.key),label:presetLabel(p)}))];if(r.preset&&!choices.some(x=>x.value===r.preset))choices.push({value:r.preset,label:'Missing: '+r.preset});
+ fields.push(['preset','Native Camera preset cue (label)',select(choices,r.preset)]);
+ for(const [k,label,e] of fields){e.oninput=e.onchange=()=>{r[k]=e.value;refresh()};g.append(field(label,e))}card.append(head,g);list.append(card)});refresh()}
+ const tools=group();tools.append(button('+ Camera Beat',()=>{if(cards.length<8){const r=fresh();if(!cards.length)r.duration=total;cards.push(r);draw()}}),field('กล้องนิ่ง / Static camera',staticBox));root.append(tools,summary);draw();
+ return {root,hasCards:()=>cards.length>0,plan:valid,guidance:()=>{const p=valid();return cameraGuidance({...p,rows:p.rows.map(r=>({...r,preset:r.preset?String(catalogRows.find(x=>String(x.key)===r.preset)?.label||''):''}))})}};
+}
