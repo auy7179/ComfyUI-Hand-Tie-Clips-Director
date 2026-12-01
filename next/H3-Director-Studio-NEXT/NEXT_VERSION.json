@@ -1,1 +1,1 @@
-{"version":"0.1.5-dev-native-planning-p3d","status":"integration-test-required","legacy_base":"c757384a2f60daca72f43b1bb7fd8cc24b79fc58","native_baseline":"f8ed819583df839167f43dc30a8abb67d20e06be","schema":1,"queue_enabled":false}
+{"version":"0.2.0-dev-first-production-preview","status":"integration-test-required","legacy_base":"c757384a2f60daca72f43b1bb7fd8cc24b79fc58","native_baseline":"f8ed819583df839167f43dc30a8abb67d20e06be","schema":1,"queue_enabled":false}

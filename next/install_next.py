@@ -11,10 +11,13 @@ from pathlib import Path
 NAME = 'H3-Director-Studio-NEXT'
 SOURCE = Path(__file__).resolve().parent / NAME
 MANIFEST = 'INSTALL_MANIFEST.json'
-FILES = {'__init__.py','foundation.py','bridge.py','studio_api.py','NEXT_VERSION.json','LICENSE','web/studio.js','web/studio.css'}
+LEGACY_FILES = {'__init__.py','foundation.py','bridge.py','studio_api.py','NEXT_VERSION.json','LICENSE','web/studio.js','web/studio.css'}
+
+FILES = LEGACY_FILES | {'creative.py'}
+LEGACY_VERSIONS = {'0.1.1-dev-interactive-shell-p2','0.1.2-dev-assets-p3a','0.1.3-dev-visual-refs-p3b','0.1.4-dev-unified-assets-p3c','0.1.5-dev-native-planning-p3d'}
 
 # Optional source-only files from known P1/P2/P3A packages. Never copied into runtime.
-INSTALLER_REV = "P3D"
+INSTALLER_REV = "020-PREVIEW"
 KNOWN_EXTRAS = {
     "README_TH.md": [
         "120fec0ceebba938ba1648efeedf3d8f86edf736a79e4543289ffbda8f72565e",
@@ -76,7 +79,8 @@ def verify(path, strict=False):
     mf = path / MANIFEST
     require(mf.is_file() and not mf.is_symlink(), 'Managed manifest missing: '+str(path))
     m = json.loads(mf.read_text(encoding='utf-8'))
-    require(set(m['files']) == FILES, 'Unexpected manifest file set')
+    expected_files = LEGACY_FILES if m['version'] in LEGACY_VERSIONS else FILES
+    require(set(m['files']) == expected_files, 'Unexpected manifest file set')
     for rel, expected in m['files'].items():
         p = path / rel
         require(p.is_file() and not p.is_symlink() and not any(x.is_symlink() for x in p.parents if x != path.parent), 'Missing or unsafe file: '+rel)
@@ -88,7 +92,7 @@ def verify(path, strict=False):
             require(not p.is_symlink(), 'Symlink in target')
             rel=p.relative_to(path)
             if p.is_file() and '__pycache__' not in rel.parts:
-                if rel.as_posix() not in FILES|{MANIFEST}:
+                if rel.as_posix() not in expected_files|{MANIFEST}:
                     allowed = KNOWN_EXTRAS.get(rel.as_posix())
                     require(allowed is not None, 'Unexpected installed file: '+str(rel))
                     require(p.stat().st_size <= 1024*1024, 'Oversized known extra: '+str(rel))
@@ -122,7 +126,7 @@ def deploy(root, source=SOURCE):
     old=backup/('prior-'+uuid.uuid4().hex) if current else None
     installed=False;moved=False
     try:
-        for rel in sorted(FILES|{MANIFEST}):
+        for rel in sorted(set(m['files'])|{MANIFEST}):
             dst=stage/rel;dst.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(source/rel,dst)
         verify(stage,True)
         if current:

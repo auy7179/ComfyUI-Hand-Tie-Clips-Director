@@ -7,6 +7,7 @@ from urllib.parse import urlsplit
 from aiohttp import web
 from .foundation import Store, valid_id, digest, validate, require, atomic_write, canonical
 from .bridge import probe, compile_reference_preview
+from .creative import models, write_scene, prepare_graph
 
 VERSION = json.loads(Path(__file__).with_name('NEXT_VERSION.json').read_text(encoding='utf-8'))
 MAX_BODY = 5 * 1024 * 1024
@@ -214,6 +215,16 @@ def save_organization(root, value, expected_revision):
     with store.locked('organization'):
         old=read_organization(root)
         require(type(expected_revision) is int and old['revision']==expected_revision==value['revision'],'stale library organization')
+        canonical_groups={}
+        roles={a['asset_id']:a['role'] for a in read_library(root)['assets']}
+        def norm_group(x):return ' '.join(x.split())
+        # Favor existing spelling for same role; never combine groups across roles.
+        for aid,m in old['assets'].items():
+            if aid in roles and m['group']:
+                g=norm_group(m['group']);canonical_groups.setdefault((roles[aid],g.casefold()),g)
+        for aid,m in value['assets'].items():
+            if aid in roles and m['group']:
+                g=norm_group(m['group']);m['group']=canonical_groups.setdefault((roles[aid],g.casefold()),g)
         value['revision']+=1
         atomic_write(store.path('organization','.last-good.json'),old)
         atomic_write(store.path('organization'),value)
@@ -235,6 +246,12 @@ def dispatch(root, body):
         return review_refs(root, body['production'])
     if action == 'compile_refs':
         return compile_reference_preview(body['production'], read_library(root)['assets'], body.get('headers', {}))
+    if action == 'llm_models':
+        return models(body['url'])
+    if action == 'write_scene':
+        return write_scene(body['production'], read_library(root)['assets'], body.get('headers', {}), body['vocab'], body['settings'])
+    if action == 'prepare_graph':
+        return prepare_graph(body['production'], body['graph'], body['node_id'], body['object_info'])
     if action == 'probe':
         return probe(body.get('object_info'), body.get('node', 'HandTieClips'))
     store = Store(root)

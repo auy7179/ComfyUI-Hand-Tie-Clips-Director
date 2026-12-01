@@ -8,10 +8,20 @@ async def main():
     user=Path(tmp);root=user/'director_next/productions';bank=user/'default/htc_sandtie/ref_bank.json';reg=user/'sandpies_th_en/character_registry.json';bank.parent.mkdir(parents=True);reg.parent.mkdir(parents=True)
     bank.write_text(json.dumps({'items':[{'file':'JAY','source':'refmod','name':'JAY','tag':'jay','voice':'NONT.mp3'},{'file':'rabbit.png','source':'image','name':'rabbit','tag':'rabbit'}]}));reg.write_text(json.dumps({'refmod:JAY':{'asset_type':'identity','voice_file':'JAY.mp3'},'image:rabbit.png':{'asset_type':'wardrobe'}}));before=(bank.read_bytes(),reg.read_bytes())
     async with async_playwright() as pw:
-      browser=await pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox']);page=await browser.new_page(viewport={'width':1440,'height':1000});errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.on('dialog',lambda d:d.accept())
+      browser=await pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox']);page=await browser.new_page(viewport={'width':1440,'height':1000});errors=[];page.set_default_timeout(7000);page.on('pageerror',lambda e:errors.append(str(e)));page.on('dialog',lambda d:d.accept())
       def backend(source,action,body):
-        if action=='/director_next/v1/studio': return api.dispatch(root,body)
-        if action.startswith('/h3_ref_chain/refmod_inspect'): return {'ok':True,'kind':'bundle','members':[{'index':i,'name':f'JAY_{i}.png','kind':'image'} for i in range(6)],'voice':{'file':'NONT.mp3'}}
+        if action=='/director_next/v1/studio':
+          if body.get('action')=='llm_models': return ['fixture-model']
+          if body.get('action')=='write_scene':
+            creative=importlib.import_module(P.name+'.creative')
+            scene={'title':'Meeting','synopsis':'A man waits.','emotional_arc':'Calm','beats':[{'seconds':5,'action':'@jay waits.','camera':'Medium','sound':'Room tone','dialogue':[],'refs':['jay','rabbit']},{'seconds':5,'action':'@jay smiles.','camera':'Close-up','sound':'Room tone','dialogue':[{'speaker':'jay','text':'สวัสดี'}],'refs':['jay','rabbit']}],'member_choices':{'jay':[1]}}
+            # Current staged members after deselection: 1,3,4,5
+            return creative.write_scene(body['production'],api.read_library(root)['assets'],body['headers'],body['vocab'],body['settings'],complete=lambda _: {'choices':[{'finish_reason':'stop','message':{'content':json.dumps(scene,ensure_ascii=False)}}]})
+          return api.dispatch(root,body)
+        if action=='/h3_ref_chain/vocab':
+          bridge=importlib.import_module(P.name+'.bridge');return {'fps':24,'durations':{str(k)+' s':v for k,v in bridge.FRAME_TABLE.items()},'overlaps':bridge.OVERLAPS}
+        if action=='/h3_ref_chain/peaks':return {'ok':True,'peaks':[.1,.5,.8,.2]*60,'seconds':4.0}
+        if action.startswith('/h3_ref_chain/refmod_inspect'): return {'ok':True,'kind':'bundle','members':[{'index':i,'name':f'JAY_{i}.png','kind':'image'} for i in range(6)]+[{'index':6,'name':'voice.mp3','kind':'audio'}],'voice':{'file':'NONT.mp3'}}
         raise ValueError(action)
       await page.expose_binding('dnFixture',backend)
       await page.set_content('<html><head></head><body><button id="open">Open node</button></body></html>');await page.add_style_tag(content=(P/'web/studio.css').read_text())
@@ -41,6 +51,12 @@ async def main():
       await page.get_by_role('button',name='Edit REF JAY').click()
       await expect(page.locator('.dn-member-tile[aria-pressed=true]')).to_have_count(5)
       await page.locator('.dn-member-tile').nth(0).click()
+      await page.get_by_text('Voice preview / Trim · Production only',exact=True).click()
+      await page.get_by_role('button',name='Load waveform',exact=True).click()
+      await expect(page.get_by_label('Trim end (s)')).to_have_value('4')
+      await page.get_by_label('Trim start (s)').fill('0.25')
+      await page.get_by_label('Trim end (s)').fill('2')
+      await page.get_by_text('Set trim',exact=True).click()
       await page.get_by_text('UPDATE REF',exact=True).click()
       await expect(page.locator('.dn-ref-tile').first).to_contain_text('4 members')
       await page.get_by_role('button',name='Save',exact=True).click()
@@ -48,7 +64,8 @@ async def main():
       await page.get_by_text('+ Asset Library',exact=True).click()
       await page.locator('.dn-pick-card').filter(has_text='rabbit').get_by_text('Details',exact=True).click()
       await page.get_by_text('จัดกลุ่ม / Tags / Favorite',exact=True).click()
-      await page.get_by_label('Subgroup',exact=True).fill('Sleepwear')
+      await page.get_by_label('Subgroup',exact=True).select_option('__new__')
+      await page.get_by_label('New subgroup',exact=True).fill('Sleepwear')
       await page.get_by_label('Tags',exact=True).fill('rabbit, white')
       await page.get_by_label('Favorite',exact=True).check()
       await page.get_by_text('Save organization',exact=True).click()
@@ -90,5 +107,14 @@ async def main():
       await page.get_by_placeholder('บันทึกแนวคิด / ข้อกำกับ (ยังไม่เรียก AI)').fill('note 1');await page.get_by_text('Add note',exact=True).click();await page.get_by_role('button',name='Edit',exact=True).click();await page.locator('.dn-note-row textarea').fill('edited');await page.get_by_text('Update',exact=True).click();await expect(page.locator('.dn-note-row')).to_contain_text('edited');await page.get_by_role('button',name='Delete',exact=True).click();await expect(page.locator('.dn-note-row')).to_have_count(0)
       await page.get_by_placeholder('บันทึกแนวคิด / ข้อกำกับ (ยังไม่เรียก AI)').fill('clear me');await page.get_by_text('Add note',exact=True).click();await page.get_by_text('Clear notes',exact=True).click();await expect(page.locator('.dn-note-row')).to_have_count(0)
       await page.get_by_role('button',name='Save',exact=True).click();await expect(page.locator('.dn-status')).to_contain_text('revision 2')
+      await page.get_by_label('Production Brief').fill('เจย์ยืนรอ 10 วิ')
+      await page.get_by_text('LLM / Timing · First WRITE preview',exact=True).click()
+      await page.get_by_text('Load models',exact=True).click()
+      await expect(page.get_by_label('Model ID')).to_have_value('fixture-model')
+      await page.get_by_role('button',name='WRITE',exact=True).click()
+      await expect(page.locator('.dn-status')).to_contain_text('WRITE สำเร็จ',timeout=12000)
+      await expect(page.locator('.dn-creative-result')).to_contain_text('สวัสดี')
+      await expect(page.get_by_text('RENDER — Blocked',exact=True)).to_be_disabled()
+      await page.get_by_role('button',name='Save',exact=True).click();await expect(page.locator('.dn-status')).to_contain_text('revision 3')
       assert not errors,errors;assert before==(bank.read_bytes(),reg.read_bytes());await browser.close();print('PASS offline browser fixture: batch, member state, pending/owner guard, edit, shared organization, favorite, collection, cancel, isolation and unchanged library')
 asyncio.run(main())

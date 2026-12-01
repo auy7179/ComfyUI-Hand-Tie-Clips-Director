@@ -156,6 +156,10 @@ def compile_reference_preview(production, catalog, headers):
                 if isinstance(m,dict) and type(m.get('index')) is int and m['index']>=0 and m['index'] not in by_index:
                     by_index[m['index']] = m
             chosen = r.get('members')
+            if isinstance(chosen,list) and all(type(x) is int and x in by_index for x in chosen) and len(set(chosen))==len(chosen):
+                visual = [x for x in chosen if by_index[x].get('kind') in ('image','video')]
+                if len(visual)!=len(chosen): note('Audio/nonvisual members excluded from visual subset; Native voice preserved')
+                chosen = visual
             if len(by_index)!=len(members) or not isinstance(chosen,list) or not chosen or any(type(x) is not int or x not in by_index or by_index[x].get('kind') not in ('image','video') for x in chosen) or len(set(chosen))!=len(chosen):
                 error('invalid/empty visual member subset'); continue
             # Native load_bundle_visuals iterates original member indices.
@@ -188,6 +192,20 @@ def compile_reference_preview(production, catalog, headers):
                 if profile: note('profile-only voice is not injected automatically')
         elif inherited:
             error('non-identity RefMod has inherited voice; isolation not proven')
+        trim = r.get('voice_trim')
+        if trim is not None:
+            import math
+            if role!='identity' or r.get('voice_review')=='no_reference' or not isinstance(trim,dict) or trim.get('file')!=(bible or inherited) or not (bible or inherited):
+                error('voice trim no longer matches native voice; reopen REF')
+            else:
+                start,end=trim.get('start'),trim.get('end')
+                if type(start) not in (int,float) or type(end) not in (int,float) or not math.isfinite(start) or not math.isfinite(end) or start<0 or end<=start or end>3600:
+                    error('invalid voice trim')
+                elif any(c in trim['file'] for c in '/\\:'):
+                    error('invalid voice filename')
+                else:
+                    row.update(voice=trim['file'],voice_start=start,voice_end=end)
+                    entry['voice'] += f' · {start:g}–{end:g}s'
         refs.append(row); mapping.append(entry)
     if not active: errors.append('No Active REFS')
     if total['image_rows']>9: errors.append('Plain image rows exceed baseline 9 per encode if all active')
