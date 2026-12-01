@@ -1,14 +1,16 @@
 {
-  "version": "0.2.0-dev-first-production-preview",
+  "version": "0.2.1-dev-first-render-integration",
   "files": {
     "LICENSE": "c4af3a92a9eda67c673f36d97eef6b8b1d576f2bd29eb30a119d7ec26ddfb1b3",
-    "NEXT_VERSION.json": "4f7e74c18f9622a4cc8bd1973020636c1a6f8d9d4539869d8d359a54cc58cb28",
+    "NEXT_VERSION.json": "fc3c5864143f1683eaf2352735cf7710f4e20b6ffa5c0eba206bba874ae88dc0",
     "__init__.py": "05d334d0ca0dc9987adfcc6d04c043d1b42c90a62ca60c3745a6e8c8a4825bb1",
     "bridge.py": "b6bf6e54159580e485a855fa230fb7594730948ec0926a6df7860250e6b41a36",
-    "creative.py": "c5bfdfa85c472002c59d05b36a26a4a2ff75a9cbf297e40f15202fff48c0fa2e",
+    "creative.py": "6dd29cc39b78a664e8eb72c8b81947161ce6487d40168039f7b8376ec7d8159e",
     "foundation.py": "c253e98550d455fe5f4a1662b1a059a2668a35a787c0a85777ccd0397990cc71",
-    "studio_api.py": "cb79898d0d236a5baa48ab5e0d713a7cc70f6836d0132df6a84f244260a69b4a",
+    "native_trial.py": "d2323812460100a616b63028c7a708bb1f29c910d36386131d989d35683d6d33",
+    "studio_api.py": "ae5b90d93f0f61513f142dddaebfdd30193f0e31584af87f7185e8fbe301dc39",
     "web/studio.css": "99a7e93e1a39a185baa5fc16b12f7b742ea1d87c1820c41ea74401c6e6d2529b",
-    "web/studio.js": "3c75577a8d74eb38ac519c6d8cd416d2004e92186fa245c643bdb48529a87baa"
+    "web/studio.js": "8855a6228788295b06e6e6e621cb0aa23e8c56869baf938d8720b7f03078d20c",
+    "writer_contract.py": "52f1b1dc4126389a42c13a24795be22de3e5eccfa404c81977176bebdd8f5521"
   }
 }

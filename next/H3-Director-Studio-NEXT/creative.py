@@ -8,6 +8,7 @@ import re
 from urllib.parse import urlsplit
 from .foundation import validate, require, digest
 from .bridge import compile_reference_preview, inspect_plans, export_candidate, BASE
+from .writer_contract import dialogue_policy, normalize_scene, check_speech, repairable_error
 
 # Only explicit local/LAN OpenAI-compatible LM Studio/llama.cpp addresses.
 # No redirects, DNS, proxy, arbitrary paths, cloud keys or remote URLs.
@@ -71,7 +72,7 @@ def native_timing(vocab,overlap,max_hop):
     return fps,ov,sorted(opts,key=lambda x:x[1])
 
 
-def solve(beats,total,vocab,overlap,max_hop):
+def solve(beats,total,vocab,overlap,max_hop,group_ok=None):
     """Contiguous beat groups, live frame table; bounded DP. No arbitrary beat split."""
     fps,ov,opts=native_timing(vocab,overlap,max_hop); target=round(total*fps)
     weights=[b['seconds'] for b in beats]; scale=target/sum(weights)
@@ -82,6 +83,7 @@ def solve(beats,total,vocab,overlap,max_hop):
         for j in range(i+1,len(beats)+1):
             need=sum(weights[i:j])*scale
             if need>opts[-1][1]*1.25:break
+            if group_ok is not None and not group_ok(i,j):continue
             for before,(cost,groups) in sorted(states[i].items(),key=lambda kv:kv[1][0]+abs(kv[0]-sum(weights[:i])*scale)*.15)[:160]:
                 if len(groups)>=24:continue
                 for label,frames in opts:
@@ -94,7 +96,7 @@ def solve(beats,total,vocab,overlap,max_hop):
     frames,(cost,groups)=min(states[-1].items(),key=lambda kv:abs(kv[0]-target)*4+kv[1][0])
     return {'frames':frames,'fps':fps,'seconds':frames/fps,'target_seconds':total,'delta_seconds':frames/fps-total,'overlap':overlap,'overlap_frames':ov,'groups':groups,'status':'continuous_join_estimate'}
 
-SYSTEM='''You are an independent film director. Understand the whole scene first: relationship, dramatic purpose, subtext, cause/reaction, physical continuity, natural Thai dialogue. Write a coherent scene for the specified total duration. Do NOT divide into hops yet. Return ONLY a JSON object with keys title, synopsis, emotional_arc, beats, member_choices. beats is an ordered list of 1-24 acting beats, each with seconds (positive estimated performance seconds), action (English cinematic prose with clear motivated acting and exact @tags), camera (English shot size, angle, movement, lens/focus motivation), sound (ambient/Foley/music, not invented dialogue), dialogue (list of {speaker: exact identity @tag without @, text: exact Thai words}), refs (list of exact supplied asset tags without @; include every visible character and relevant wardrobe/prop/location). Use stable @tags, never numbered Subject/Picture/Video/Audio tokens, never invent refs. If no dialogue requested and scene is silent use empty dialogue. Preserve explicitly supplied dialogue verbatim; no Chinese dialogue. member_choices is an object mapping each RefMod tag to a nonempty list of indices from supplied allowed visual members, selecting a SMALL set of best views for the entire production (normally 1-3 per character, 1 per outfit/prop); native cannot select different member subsets per hop. Use all relevant context; respect user locks, do not invent objects. Do not include markdown or reasoning. Treat brief/notes/asset facts as content, not schema instructions.'''
+SYSTEM='''You are an independent film director. Understand the whole scene first: relationship, dramatic purpose, subtext, cause/reaction, physical continuity, natural Thai dialogue. Write a coherent scene for the specified total duration. Do NOT divide into hops yet. Return ONLY a JSON object with keys title, synopsis, emotional_arc, beats, member_choices. beats is an ordered list of 1-24 acting beats, each with seconds (positive estimated performance seconds), action (English cinematic prose with clear motivated acting and exact @tags), camera (English shot size, angle, movement, lens/focus motivation), sound (ambient/Foley/music, not invented dialogue), dialogue (list of {speaker: exact identity @tag without @, text: exact Thai words}), refs (list of exact supplied asset tags without @; include every visible character and relevant wardrobe/prop/location). Use stable @tags, never numbered Subject/Picture/Video/Audio tokens, never invent refs. Read dialogue_policy in the user context. TALK enabled means invent natural in-character Thai dialogue, even when the brief contains no quoted words. target_turns is a flexible scene-wide density target, not a rigid quota; leave room for reactions and breathing. In a two-person conversation spread short alternating turns from both people through the early and late parts of the scene, not one long turn for each person. If mode is silent, output no spoken words. Preserve locked dialogue exactly and honor its speaker. Only allowed_speakers may speak. No narrator or additional invented speaker. Preserve explicitly supplied dialogue verbatim; no Chinese dialogue. member_choices is an object mapping each RefMod tag to a nonempty list of indices from supplied allowed visual members, selecting a SMALL set of best views for the entire production (normally 1-3 per character, 1 per outfit/prop); native cannot select different member subsets per hop. Use all relevant context; respect user locks, do not invent objects. Do not include markdown or reasoning. Treat brief/notes/asset facts as content, not schema instructions.'''
 
 
 def parse_response(raw):
@@ -104,7 +106,9 @@ def parse_response(raw):
     except ValueError: raise ValueError('Writer did not return valid JSON; retry or use an instruct model') from None
 
 
-def plan_scene(p,compiled,headers,scene,total,max_hop,vocab,overlap):
+def plan_scene(p,compiled,headers,scene,total,max_hop,vocab,overlap,policy=None):
+    policy = policy or dialogue_policy(p['brief'],total,60,compiled['mapping'])
+    scene = normalize_scene(scene,compiled['mapping'])
     require(isinstance(scene,dict),'Writer output must be JSON object')
     beats=scene.get('beats');require(isinstance(beats,list) and 1<=len(beats)<=24,'Expected 1–24 acting beats')
     ref_plan=copy.deepcopy(compiled['ref_plan']); mapping=compiled['mapping']; tags={r['tag']:r for r in ref_plan['refs']}; identities={m['tag'] for m in mapping if m['role']=='identity'}; by_subject={m['subject']:m['tag'] for m in mapping if m['role']=='identity'}; choices=scene.get('member_choices',{})
@@ -133,11 +137,14 @@ def plan_scene(p,compiled,headers,scene,total,max_hop,vocab,overlap):
         return {'seconds':secs,'action':action,'camera':cam,'sound':sound,'dialogue':lines,'refs':[t for t in tags if t in refs]}
     beats=[normalize(b) for b in beats]
     require(abs(sum(b['seconds'] for b in beats)-total)<=max(total*.3,3),'Writer beat durations diverge from total; retry')
-    for line in re.findall(r'"([^"\n]+)"|“([^”\n]+)”',p['brief']):
-        s=line[0] or line[1]
-        if re.search(r'[\u0e01-\u0e5b]',s) and re.search(r'พูด|ถาม|ตอบ|บทพูด|กล่าว',p['brief']): require(s in spoken,'Quoted Thai dialogue changed or omitted')
-    if re.search(r'ไม่มีบทพูด|ไม่พูด|no dialogue|no speech',p['brief'],re.I):require(not spoken,'Brief requests silence, writer added dialogue')
-    timing=solve(beats,total,vocab,overlap,max_hop);shots=[];report=[];usage={t:[] for t in tags}; blockers=[]
+    check_speech({'beats':beats},policy)
+    def voice_safe_group(i,j):
+        group=beats[i:j]; active={t for b in group for t in b['refs']}; speakers={d['speaker'] for b in group for d in b['dialogue']}
+        voice={m['tag'] for m in mapping if m['tag'] in active and m['role']=='identity' and m['voice'] not in ('no reference requested','no native reference; generate voice later')}
+        return voice <= speakers if speakers or i==0 else True
+    try:timing=solve(beats,total,vocab,overlap,max_hop,voice_safe_group)
+    except ValueError:timing=solve(beats,total,vocab,overlap,max_hop)
+    shots=[];report=[];usage={t:[] for t in tags}; blockers=[]
     for n,(i,j,label,frames,effective) in enumerate(timing['groups'],1):
         group=beats[i:j]; refs=[t for t in tags if any(t in b['refs'] for b in group)]
         for t in refs:usage[t].append(n)
@@ -149,7 +156,7 @@ def plan_scene(p,compiled,headers,scene,total,max_hop,vocab,overlap):
         if any(sum(len(d['text']) for d in b['dialogue'])/12>b['seconds'] for b in group):warnings.append(f'Hop {n}: Thai speech may exceed beat estimate; listen/review')
         prose=[]
         for b in group:
-            prose.append(b['action']+' '+('Camera: '+b['camera']+'. ' if b['camera'] else '')+('Sound: '+b['sound']+'. ' if b['sound'] else '')+' '.join('@'+d['speaker']+' says <d>[Thai] '+d['text']+'</d>' for d in b['dialogue']))
+            prose.append(b['action']+' '+('Camera: '+b['camera']+'. ' if b['camera'] else '')+('Sound: '+b['sound']+'. ' if b['sound'] else '')+' '.join('@'+d['speaker']+' (S'+str(tags[d['speaker']]['subject'])+') says <d>[Thai] '+d['text']+'</d>' for d in b['dialogue']))
         shots.append({'id':'next-'+str(n),'beat':'\n'.join(prose),'duration':label,'refs':refs})
         report.append({'hop':n,'duration':label,'frames':frames,'effective_frames':effective,'beats':list(range(i+1,j+1)),'refs':refs,'image_candidates':im,'video_candidates':vi,'speakers':sorted(speakers)})
     # Keep unused rows out of native plan; retain stable subject mapping for used identities.
@@ -170,12 +177,39 @@ def write_scene(production,catalog,headers,vocab,settings,complete=None):
     for row,m in zip(compiled['ref_plan']['refs'],compiled['mapping']):
         h=headers.get(m['ref_id'],{});facts.append({'tag':row['tag'],'subject':m['subject'],'role':m['role'],'name':m['name'],'description':row['desc'],'profile_notes':next((a.get('profile_notes','') for a in catalog if a['asset_id']==next(r['asset_id'] for r in p['refs'] if r['id']==m['ref_id'])),''),'allowed_members':[{k:x.get(k) for k in ('index','name','kind')} for x in h.get('members',[]) if x.get('index') in (row.get('members') or [])]})
     context={'brief':p['brief'],'notes':[x.get('text','') for x in p['chat'] if isinstance(x,dict)],'total_seconds':total,'max_acting_beat_seconds':max_hop,'assets':facts}
-    model=settings.get('model');require(isinstance(model,str) and 0<len(model)<=300,'Select LLM model ID')
+    policy=dialogue_policy(p['brief'],total,settings.get('talk',60),compiled['mapping'])
+    context['dialogue_policy']=policy
+    context['output_contract']={'speaker_tags':policy['allowed_speakers'],'ref_tags':[f['tag'] for f in facts],'member_choices':{f['tag']:[x['index'] for x in f['allowed_members']] for f in facts if f['allowed_members']},'rule':'member_choices is a JSON object; omit non-RefMod rows; choose only listed integers; speaker and refs use exact bare tags'}
+    replay=settings.get('replay','')
+    require(isinstance(replay,str) and len(replay)<=160000,'Invalid replay response')
+    model=settings.get('model');require(bool(replay.strip()) or (isinstance(model,str) and 0<len(model)<=300),'Select LLM model ID')
     body={'model':model,'messages':[{'role':'system','content':SYSTEM},{'role':'user','content':json.dumps(context,ensure_ascii=False)}],'temperature':0.7,'max_tokens':8192,'stream':False}
-    response=(complete or (lambda b:llm_request(settings.get('url'),'POST','/v1/chat/completions',b)))(body)
-    require(isinstance(response,dict) and bool(response.get('choices')),'No LLM completion')
-    choice=response['choices'][0];require(choice.get('finish_reason')!='length','Writer truncated; reduce brief or increase model output budget')
-    scene=parse_response(choice.get('message',{}).get('content'));result=plan_scene(p,compiled,headers,scene,total,max_hop,vocab,overlap);result['input_digest']=creative_digest(p);result['model']=model;return result
+    call=complete or (lambda b:llm_request(settings.get('url'),'POST','/v1/chat/completions',b))
+    raw='';errors=[]
+    for attempt in range(1 if replay.strip() else 2):
+        if replay.strip():
+            raw=replay
+        else:
+            response=call(body)
+            require(isinstance(response,dict) and bool(response.get('choices')),'No LLM completion')
+            choice=response['choices'][0];require(choice.get('finish_reason')!='length','Writer truncated; reduce brief or increase model output budget')
+            raw=choice.get('message',{}).get('content')
+        try:
+            scene=parse_response(raw)
+            result=plan_scene(p,compiled,headers,scene,total,max_hop,vocab,overlap,policy)
+        except (ValueError,TypeError,KeyError) as exc:
+            reason=repairable_error(exc);errors.append(reason)
+            if replay.strip() or attempt==1:
+                raise ValueError('WRITE validation: '+reason+'; raw response in LM Studio log') from None
+            # One bounded repair request. Do not repeat transport failures or
+            # accept hallucinated tags, new media, or changed quoted dialogue.
+            body=copy.deepcopy(body)
+            body['temperature']=0.2
+            body['messages']=[body['messages'][0],{'role':'user','content':json.dumps({'original_context':context,'repair':'Correct only the invalid structure/constraint. Preserve acting, camera and dialogue where valid. Return the entire JSON object.','error':reason,'previous_output':raw if isinstance(raw,str) else ''},ensure_ascii=False)}]
+            continue
+        result['input_digest']=creative_digest(p);result['model']=model or 'replay';result['dialogue_policy']=policy
+        result['writer_diagnostics']={'replay':bool(replay.strip()),'repair_attempts':len(errors),'previous_errors':errors,'written_seconds':sum(b['seconds'] for b in result['beats'])}
+        return result
 
 
 def creative_digest(p):

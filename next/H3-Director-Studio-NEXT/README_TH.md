@@ -1,3 +1,22 @@
+# H3 Director Studio NEXT — 0.2.1 First Render Integration
+
+**0.2.1-dev-first-render-integration** · First FILM trial. Manual Native DRY RUN/evidence gate; no automatic queue, no GPU qualification yet.
+
+## Update from Git (Windows)
+
+1. In the separate development checkout, use `git switch director-next` then `git pull --ff-only origin director-next`. Do not pull this branch into the legacy/native installed custom node.
+2. Close ComfyUI, run `next\CHECK_VERSION.cmd` and `next\DEPLOY_NEXT.cmd`, select the actual ComfyUI root. The installer verifies all runtime hashes, stages the 0.2.1 package, runs a synthetic integration regression against that staged runtime, and preserves the prior NEXT package. Python is the ComfyUI interpreter; Node syntax check runs if Node is installed. Restart ComfyUI and Ctrl+Shift+R. To revert, use `next\ROLLBACK_NEXT.cmd` with ComfyUI closed.
+3. In FILM, use existing identity refs and verified voice refs, set local LLM URL/model, total 20s, max hop 12s, overlap matching the Native node, TALK 60%. WRITE and Save. The writer now canonicalizes unambiguous bare/@/case aliases, validates members and speakers, preserves quoted Thai lines, and can generate Thai dialogue with no quotes in the brief. One bounded validation repair is supported. Optional replay accepts previously captured JSON without another LLM request. Session-only TALK/LLM settings; Thai only for this preview.
+4. Save a duplicate of the known working Native FILM workflow, with exactly one Native target. Clear incompatible global voice/media, swap and dialogue-lock fields on that duplicate. Use **Apply Native DRY RUN only**. The first trial checks five actual installed Native source blob hashes, runs the real Native parsers, applies a read-back-verified widget transaction (auto pin, speaking, cache off, full range, dry_run on). If the installed Native source differs, STOP; report the revision. Never replace the legacy engine to bypass the check.
+5. Close NEXT, manually Queue the duplicate for Native compilation only. This is not a real clip. Copy the Native info output (DRY RUN summary and compiled prompts) and one console voice-ref line per hop. Reopen NEXT in the same browser session and use **Verify Native DRY RUN → First Render**. Verify evidence from the actual preceding run. Only after acceptance, approve changing dry_run to off and manually Queue that same duplicate to render. Do not bypass errors. Restore trial widgets in the same session or reload the saved workflow copy. No automatic queue.
+6. Review actual MP4 duration, identity, speaker/voice mapping, lipsync, continuity and sound. Native dry run is not a GPU render or quality guarantee. Strict evidence can reject Native per-hop voice attachment for a visible non-speaker; do not remove voice refs to force approval. Report exact failure or send the resulting clip.
+
+The earlier exact-base ZIP overlay is superseded for Git users by the complete checked-out runtime. If already installed via the ZIP, use its own rollback for its existing checkpoint before using the Git installer. Git package does not include private logs, asset profiles, media, LAN configuration, or the user's raw LLM response.
+
+Developer status: source-level tests only, including synthetic dry-evidence fixture. Live LM Studio after patch, browser transactions, Windows deployment, Native runtime and GPU render still require acceptance. See `next/MASTER_HANDOFF_NEXT_Rev10.md`. Previous release instructions below are historical.
+
+---
+
 # H3 Director Studio NEXT — 0.2.0 First Production Preview
 
 **0.2.0-dev-first-production-preview** · experimental FILM WRITE, Native plan/graph candidate only. RENDER/Queue remains blocked. This is not an end-to-end render qualification.

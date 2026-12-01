@@ -8,6 +8,7 @@ from aiohttp import web
 from .foundation import Store, valid_id, digest, validate, require, atomic_write, canonical
 from .bridge import probe, compile_reference_preview
 from .creative import models, write_scene, prepare_graph
+from .native_trial import prepare_trial, approve_render
 
 VERSION = json.loads(Path(__file__).with_name('NEXT_VERSION.json').read_text(encoding='utf-8'))
 MAX_BODY = 5 * 1024 * 1024
@@ -250,6 +251,10 @@ def dispatch(root, body):
         return models(body['url'])
     if action == 'write_scene':
         return write_scene(body['production'], read_library(root)['assets'], body.get('headers', {}), body['vocab'], body['settings'])
+    if action == 'approve_render':
+        return approve_render(body['production'], body['graph'], body['node_id'], body['object_info'], body['info_text'], body['log_text'])
+    if action == 'prepare_trial':
+        return prepare_trial(body['production'], body['graph'], body['node_id'], body['object_info'])
     if action == 'prepare_graph':
         return prepare_graph(body['production'], body['graph'], body['node_id'], body['object_info'])
     if action == 'probe':

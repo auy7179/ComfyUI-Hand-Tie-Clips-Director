@@ -4,6 +4,8 @@ import hashlib
 import json
 import os
 import shutil
+import subprocess
+import sys
 import tempfile
 import uuid
 from pathlib import Path
@@ -13,11 +15,14 @@ SOURCE = Path(__file__).resolve().parent / NAME
 MANIFEST = 'INSTALL_MANIFEST.json'
 LEGACY_FILES = {'__init__.py','foundation.py','bridge.py','studio_api.py','NEXT_VERSION.json','LICENSE','web/studio.js','web/studio.css'}
 
-FILES = LEGACY_FILES | {'creative.py'}
+PREVIEW_FILES = LEGACY_FILES | {'creative.py'}
+FILES = PREVIEW_FILES | {'writer_contract.py','native_trial.py'}
+PREVIEW_VERSION = '0.2.0-dev-first-production-preview'
+INTEGRATION_VERSION = '0.2.1-dev-first-render-integration'
 LEGACY_VERSIONS = {'0.1.1-dev-interactive-shell-p2','0.1.2-dev-assets-p3a','0.1.3-dev-visual-refs-p3b','0.1.4-dev-unified-assets-p3c','0.1.5-dev-native-planning-p3d'}
 
 # Optional source-only files from known P1/P2/P3A packages. Never copied into runtime.
-INSTALLER_REV = "020-PREVIEW"
+INSTALLER_REV = "021-INTEGRATION"
 KNOWN_EXTRAS = {
     "README_TH.md": [
         "120fec0ceebba938ba1648efeedf3d8f86edf736a79e4543289ffbda8f72565e",
@@ -25,7 +30,8 @@ KNOWN_EXTRAS = {
         "c84992284438d64d088c170b2d289301f3fa5e0f0a2160ac36e1f2e06e4775ea",
         "5479d235b80c4cfed0cd586bf8ffd8e41948e4d73ee11ab56157600958ce37bf",
         "aa525d826d5c34a3568b1ef0764bef68e339f020d13facec7999d8d35b366524",
-        "ad6c469371acfdc8fba457c9b0ef532f4de1683cf0f3b4b518457cb130b4cf97"
+        "ad6c469371acfdc8fba457c9b0ef532f4de1683cf0f3b4b518457cb130b4cf97",
+        "017db489ae8c9f77f375533cbc31d13212403976dad5824b092f3a3143c44900"
     ],
     "probe_native.py": [
         "5235aee4dfc9f10b2f6d88eff2c4cd1df1248e24c19159acc102342d457f46bf"
@@ -46,7 +52,9 @@ KNOWN_EXTRAS = {
     "tests/test_studio_api.py": [
         "d7dded56a556dffafbbe7aa1387568d0607e2f069dc69175ad647fd626e8736a"
     ],
+    "tests/test_creative.py": ["966d5f6e6c8e32677b5389c73fff804ae9d09c80e61d41028a877db8be919dfe"],
     "tests/browser_grid_fixture.py": [
+        "6fa3a69fb9320c2652d0f8313539fe2d1360267408616ebe5ef53da25c07b853",
         "9c428eef8a315166a7cfef1cc3fa1e7dc9891385888b94434b348879bc7b22df",
         "f19e318a551e20d68db7e6b840601f7eed2dbe56847234854fe880166d2d59eb",
         "a5f511b674735c31bd092662d167a4eca65fea862efdc682f496cc9bc0c99e83"
@@ -79,7 +87,9 @@ def verify(path, strict=False):
     mf = path / MANIFEST
     require(mf.is_file() and not mf.is_symlink(), 'Managed manifest missing: '+str(path))
     m = json.loads(mf.read_text(encoding='utf-8'))
-    expected_files = LEGACY_FILES if m['version'] in LEGACY_VERSIONS else FILES
+    version=m['version']
+    require(version in LEGACY_VERSIONS|{PREVIEW_VERSION,INTEGRATION_VERSION}, 'Unsupported manifest version')
+    expected_files = LEGACY_FILES if version in LEGACY_VERSIONS else PREVIEW_FILES if version == PREVIEW_VERSION else FILES
     require(set(m['files']) == expected_files, 'Unexpected manifest file set')
     for rel, expected in m['files'].items():
         p = path / rel
@@ -129,6 +139,23 @@ def deploy(root, source=SOURCE):
         for rel in sorted(set(m['files'])|{MANIFEST}):
             dst=stage/rel;dst.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(source/rel,dst)
         verify(stage,True)
+        if m['version']==INTEGRATION_VERSION:
+            # Run the integration fixture on exactly the staged runtime, before replacing any files.
+            test=source/'tests'/'test_first_render_integration.py'
+            require(test.is_file() and not test.is_symlink(), 'Integration regression fixture missing; pull the complete next directory')
+            tdir=stage/'tests';tdir.mkdir()
+            try:
+                shutil.copyfile(test,tdir/test.name)
+                for rel in m['files']:
+                    if rel.endswith('.py'):compile((stage/rel).read_bytes(),rel,'exec')
+                subprocess.run([sys.executable,'-I','-B',str(tdir/test.name),'-v'],check=True)
+                node=shutil.which('node')
+                if node:
+                    tmp=stage/'studio.syntax.mjs';tmp.write_bytes((stage/'web/studio.js').read_bytes())
+                    try:subprocess.run([node,'--check',str(tmp)],check=True)
+                    finally:tmp.unlink()
+            finally:shutil.rmtree(tdir)
+            verify(stage,True)
         if current:
             require(verify(target,True)==current,'Target changed during deploy')
             os.replace(target,old);moved=True
@@ -176,7 +203,7 @@ def main():
         else:
             if input('Close ComfyUI first. Type ROLLBACK to restore NEXT only: ')!='ROLLBACK':return
             rollback(a.comfy)
-    except (RuntimeError,OSError,ValueError,KeyError) as e:
+    except (RuntimeError,OSError,ValueError,KeyError,subprocess.CalledProcessError) as e:
         print('STOP:',e);raise SystemExit(1)
 
 if __name__=='__main__':main()
