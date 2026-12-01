@@ -8738,6 +8738,11 @@ class _HandTieClipsImpl:
             # quiet window keeps the voice off (a timbre clip with no line makes it talk)
             _voice_start = _start_carries_voice(hop_is_start, ht or _wt_window,
                                                 voice_every_hop, block)
+            # Director-generated Motion Context + next, speaking-only: quiet
+            # starts/restarts do not need standalone timbre conditioning.
+            # Preserve legacy off/on, full authored H3 and other render modes.
+            if _director_generated and str(voice_every_hop) == "speaking":
+                _voice_start = bool(hop_is_start and _voice_lift)
             hop_voice = voice is not None and (
                 _voice_start or str(hop_script) != "next" or _voice_lift)
             if (ht or _wt_window) and hop_is_start and not _voice_start and (

@@ -1,0 +1,23 @@
+import {readFile} from 'node:fs/promises';
+const load=async name=>import('data:text/javascript;base64,'+Buffer.from(await readFile(new URL('../js/director/'+name,import.meta.url))).toString('base64'));
+const [t,b]=await Promise.all(['production_intent.js','reference_budget.js'].map(load));
+let n=0;const check=(x,label)=>{if(!x)throw Error(label);n++};
+for(const brief of ['ความยาว 20 วิ แบ่งฮอปละ ไม่เกิน 12 วิ','20 วิ แต่ละฮ็อปไม่เกิน 12 วิ','20 วิ ไม่เกิน 12 วิ ต่อฮอพ','20 วิ แบ่ง Hop ละไม่เกิน 12 วิ']){const r=t.readDuration(brief);check(r.target===20&&r.maxHop===12&&r.source===brief,brief)}
+check(t.readDuration('ครึ่งนาที').target===30,'half minute');
+check(t.readDuration('นาทีครึ่ง').target===90,'one and half');
+check(t.readDuration('1.5 นาทีครึ่ง').ambiguous,'fraction ambiguous');
+check(t.readDuration('20 วิ ฮอป 2 ใช้ 7 วิ').ambiguous,'local not total');
+check(t.readDuration('20 วิ ฮอปละไม่เกิน 4 วิ').ambiguous,'cap range');
+const header=n=>({members:Array.from({length:n},(_,index)=>({index,kind:'image'}))});
+const rows=[{tag:'jay',source:'refmod',file:'jay',shots:[1,2,3]},{tag:'nont',source:'refmod',file:'nont'},{tag:'coat',source:'refmod',file:'coat'},{tag:'rabbit',file:'rabbit.png'}];
+const headers=new Map([['jay',header(15)],['nont',header(15)],['coat',header(1)]]);
+let r=b.estimateRegisterBudget({refs:rows},3,headers);check(r.hops.every(h=>h.pictures===32)&&r.overCoreCap,'reproduce 32/20');
+const trimmed=rows.map(x=>x.tag==='jay'||x.tag==='nont'?{...x,members:[0,1,2,3,4,5,6,7]}:x);
+r=b.estimateRegisterBudget(trimmed,3,headers);check(r.hops.every(h=>h.pictures===18)&&!r.overCoreCap,'selected 18');
+r=b.estimateRegisterBudget(rows.map(x=>x.tag==='nont'?{...x,shots:[3]}:x),3,headers);check(r.hops[0].pictures===17&&r.hops[2].pictures===32,'register scheduling');
+r=b.estimateRegisterBudget(rows,3,new Map());check(r.hops[0].pictures===1&&r.hops[0].unknown.length===3,'unknown headers not zero verified');
+r=b.estimateRegisterBudget([{tag:'a',source:'refmod',file:'jay',members:[99]}],1,headers);check(r.hops[0].unknown.length===1,'out of range unknown');
+r=b.estimateRegisterBudget([{tag:'a',source:'refmod',file:'mix'}],1,new Map([['mix',{members:[{index:0,kind:'audio'},{index:1,kind:'video'},{index:2,kind:'image'}]}]]));check(r.hops[0].pictures===1,'visual kind count');
+let calls=0;const fetched=await b.readRegisterBudget(rows,3,async path=>{calls++;const name=decodeURIComponent(path.split('?name=')[1]);return {ok:true,json:async()=>({ok:true,...headers.get(name)})}});check(calls===3&&fetched.overCoreCap,'read unique headers');
+check(b.formatRegisterBudget(fetched).includes('OVER CAP'),'visible warning');
+console.log('PASS '+n+' safety UX HF2 assertions');

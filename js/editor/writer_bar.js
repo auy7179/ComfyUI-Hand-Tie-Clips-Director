@@ -1567,6 +1567,7 @@ c.acts.appendChild(button("Accept edit",
         root,
         restore,
         isBusy: () => busy || !!pending,
+        busyReason: () => busy ? "WRITE: generating / กำลังเขียน" : pending ? "WRITE: pending draft / มีร่างค้าง" : "",
         appendPresetRule(rule){if(busy||pending)throw Error('WRITE busy or pending draft');brief.value=appendBrief(brief.value,rule,true);remember(BRIEF_PROP,brief.value);},
         setBrief(text, { hops: hopVal } = {}) {
             if (text != null) {

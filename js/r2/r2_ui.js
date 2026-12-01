@@ -914,6 +914,7 @@ export function mountR2(node) {
         root, portal, script, stage, refRail, refMod: refModPane, media, runPanel, writer, swap, standard,
         setTab, setPreset, setFocus, setCollapsed, setDockMode, refreshAll, hideOwned,
         isProductionWriterBusy:()=>!!(standard?.isWriterBusy?.()||directorAssistPane?.isBusy?.()||writer?.isBusy?.()||studio?.isBusy?.()||swap?.isBusy?.()),
+        productionBusyReasons:()=>[standard?.isWriterBusy?.()?"STANDARD: generating":null,directorAssistPane?.isBusy?.()?"AI ASSIST: generating":null,writer?.busyReason?.(),studio?.isBusy?.()?"STUDIO / MV: generating":null,swap?.busyReason?.()].filter(Boolean),
     };
     node._h3Editor = {
         refresh: restore,

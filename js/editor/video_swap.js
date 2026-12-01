@@ -754,5 +754,5 @@ export function createVideoSwap(node, { onWritten } = {}) {
 
     fillIdentity();
     syncActiveBox();
-    return { root, render, isBusy:()=>busy||!!pending, appendPresetRule(rule){if(busy||pending)throw Error('SWAP writer busy or pending draft');brief.value=appendBrief(brief.value,rule,true);}, destroy() { pick.destroy?.(); } };
+    return { root, render, isBusy:()=>busy||!!pending, busyReason:()=>busy?"SWAP: generating / กำลังเขียน":pending?"SWAP: pending draft / มีร่างค้าง":"", appendPresetRule(rule){if(busy||pending)throw Error('SWAP writer busy or pending draft');brief.value=appendBrief(brief.value,rule,true);}, destroy() { pick.destroy?.(); } };
 }

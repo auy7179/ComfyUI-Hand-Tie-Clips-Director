@@ -95,7 +95,7 @@ async def suggest(brief, *, complete_fn, register, metadata, hops):
     inventory=inventory_for(register,metadata)
     system=("Director reference scheduler. Return only schema JSON. Review metadata, not pixels. "
             "Use exact bare registered tags, only configured visual files. Never invent tags. "
-            "Classify each known identity as present, absent or unknown once per Hop. All identity tags with the same subject number MUST share the same presence, even when only one plate is selected. Unknown roles are not identities. "
+            "Classify each known identity as present, absent or unknown once per Hop. A distant, blurred or partly visible person is present when identifiable, otherwise unknown, not absent merely because the face is unclear. First appearance is not face re-entry; set faceReentry only for an already seen person returning after occlusion or absence. All identity tags with the same subject number MUST share the same presence, even when only one plate is selected. Unknown roles are not identities. "
             "Select ordered visual references: identity where visible/re-entering; wardrobe for its wearer; "
             "dedicated product plate for product detail; background for new location where needed. "
             "Do not add absent identity or blindly repeat all references. Respect manual locks and explain uncertainty. "
