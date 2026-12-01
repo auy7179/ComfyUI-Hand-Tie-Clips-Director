@@ -28,4 +28,7 @@ reject(()=>m.reviewActingNotes({issues:[{hop:0,kind:'prop',evidence:'x',suggesti
 const c=Array.from({length:12},(_,i)=>({key:'cam'+i,id:'cam'+i,category:'camera',label:i===11?'reaction portrait':'generic '+i,rule:''}));
 check(p.beatShortlist(c,'generic',[{action:'reaction portrait'}],{hops:2}).some(x=>x.key==='cam11'),'local candidate');
 check(p.beatShortlist(c,'generic',[],{hops:2}).length===5,'old shortlist');
+const multi=m.validateCreativeCamera({staticCamera:false,rows:[{...card,duration:2},{...card,duration:3}]},5,'continuous',catalog);
+check(!m.auditCamera({beat:'At 00:00-00:02, close-up camera pushes in. At 00:02-00:05, close-up camera pushes in.'},multi).some(x=>x.includes('local ranges')),'explicit hyphen ranges retained');
+check(m.auditCamera({beat:'Close-up camera pushes in.'},multi).some(x=>x.includes('local ranges')),'missing ranges');
 console.log('PASS '+n+' creative intelligence assertions');

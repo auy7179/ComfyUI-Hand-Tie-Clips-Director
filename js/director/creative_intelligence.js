@@ -34,7 +34,7 @@ const moves={"hold":/\b(?:hold|static|stationary|locked off|fixed camera)\b/,"pu
 const sizes={"extreme wide":/\bextreme wide\b/,"wide":/\b(?:wide|establishing)\b/,"full":/\b(?:full shot|full body)\b/,"medium":/\bmedium\b/,"medium close-up":/\bmedium close up\b/,"close-up":/\bclose up\b/,"extreme close-up":/\bextreme close up\b/,"detail":/\b(?:detail shot|insert shot|macro)\b/};
 export function auditCamera(shot,plan){
  if(!plan?.rows?.length)return [];
- const beat=normalize(String(shot?.beat||shot?.prose||'').replace(/<d>[\s\S]*?<\/d>/gi,''));
+ const rawBeat=String(shot?.beat||shot?.prose||'').replace(/<d(?:\s[^>]*)?>[\s\S]*?<\/d>/gi,'');const beat=normalize(rawBeat);
  const framing=normalize(shot?.directives?.framing),motion=normalize(shot?.directives?.camera),out=[];
  for(const [i,r] of plan.rows.entries()){
   if(!sizes[r.size]?.test(beat)&&!(plan.rows.length===1&&sizes[r.size]?.test(framing)))out.push('Camera beat '+(i+1)+': shot size not explicit ('+r.size+')');
@@ -42,7 +42,7 @@ export function auditCamera(shot,plan){
  }
  if(plan.staticCamera&&Object.entries(moves).some(([k,rx])=>!['hold','rack focus'].includes(k)&&rx.test(motion)))out.push('Static camera conflicts with Native motion directive '+motion);
  if(/\b(?:static|stationary|locked off|fixed camera)\b/.test(motion+' '+beat)&&/\b(?:push(?:es)? in|pull(?:s)? back|dolly in|dolly out)\b/.test(motion+' '+beat)&&plan.staticCamera)out.push('Review conflicting static and moving camera language');
- if(plan.rows.length>1&&!/\b\d{1,2}:\d{2}(?:\.\d+)?\s*[-–—]\s*\d{1,2}:\d{2}|\b\d+(?:\.\d+)?\s*[-–—]\s*\d+(?:\.\d+)?\s*s\b/.test(beat))out.push('Multiple camera phases lack explicit local ranges');
+ if(plan.rows.length>1&&!/\b\d{1,2}:\d{2}(?:\.\d+)?\s*[-–—]\s*\d{1,2}:\d{2}|\b\d+(?:\.\d+)?\s*[-–—]\s*\d+(?:\.\d+)?\s*s\b/.test(rawBeat))out.push('Multiple camera phases lack explicit local ranges');
  if(plan.take==='continuous'&&/\[shot\s+[2-9]\d*\]/i.test(beat))out.push('Continuous camera plan has internal cut markers');
  if(plan.rows.some(r=>r.join==='cut')&&!/\[shot\s+[2-9]\d*\]/i.test(beat))out.push('Camera plan requests internal cut; no explicit cut marker');
  return [...new Set(out)];
