@@ -13,6 +13,32 @@ SOURCE = Path(__file__).resolve().parent / NAME
 MANIFEST = 'INSTALL_MANIFEST.json'
 FILES = {'__init__.py','foundation.py','bridge.py','studio_api.py','NEXT_VERSION.json','LICENSE','web/studio.js','web/studio.css'}
 
+# Optional source-only files from known P1/P2/P3A packages. Never copied into runtime.
+INSTALLER_REV = "P3A-HF1"
+KNOWN_EXTRAS = {
+    "README_TH.md": [
+        "120fec0ceebba938ba1648efeedf3d8f86edf736a79e4543289ffbda8f72565e",
+        "972b53faee92e9b25c89086703f1124ceeb43c13d375e6fbc76c8550cbfdbc9a",
+        "c84992284438d64d088c170b2d289301f3fa5e0f0a2160ac36e1f2e06e4775ea"
+    ],
+    "probe_native.py": [
+        "5235aee4dfc9f10b2f6d88eff2c4cd1df1248e24c19159acc102342d457f46bf"
+    ],
+    "tests/browser_smoke.py": [
+        "1494d0f6d20e8b9340c8506116a6899a4e4175f0acf88be2a0757bc40c8e0b03",
+        "9cd9400f03254ca00d3754eca249f9c0b4058f1df61922358911adf4905f92ee"
+    ],
+    "tests/test_foundation.py": [
+        "84234c332c3e6dd36c52263ace827899ddf36f472e7ab0b736951af39ba8f553"
+    ],
+    "tests/test_library.py": [
+        "f0aae3de27074a18d2fd21c335643e744fb597acb9d07ecfb29abd40d7701d48"
+    ],
+    "tests/test_studio_api.py": [
+        "d7dded56a556dffafbbe7aa1387568d0607e2f069dc69175ad647fd626e8736a"
+    ]
+}
+
 
 def require(ok, message):
     if not ok:
@@ -51,7 +77,12 @@ def verify(path, strict=False):
             require(not p.is_symlink(), 'Symlink in target')
             rel=p.relative_to(path)
             if p.is_file() and '__pycache__' not in rel.parts:
-                require(rel.as_posix() in FILES|{MANIFEST}, 'Unexpected installed file: '+str(rel))
+                if rel.as_posix() not in FILES|{MANIFEST}:
+                    allowed = KNOWN_EXTRAS.get(rel.as_posix())
+                    require(allowed is not None, 'Unexpected installed file: '+str(rel))
+                    require(p.stat().st_size <= 1024*1024, 'Oversized known extra: '+str(rel))
+                    actual = hashlib.sha256(p.read_bytes().replace(b'\r\n', b'\n')).hexdigest()
+                    require(actual in allowed, 'Modified source-only file: '+str(rel))
     return m
 
 
@@ -67,7 +98,7 @@ def roots(comfy):
 def check(root, source=SOURCE):
     target,backup=roots(root);m=verify(source)
     current=verify(target,True) if target.exists() else None
-    print('NEXT source:',m['version']);print('NEXT installed:',current['version'] if current else 'not installed');print('Target:',target)
+    print('Installer:',INSTALLER_REV);print('NEXT source:',m['version']);print('NEXT installed:',current['version'] if current else 'not installed');print('Target:',target)
     print('CHECK OK (NEXT only; not a ComfyUI runtime test)')
     return target,backup,m,current
 
