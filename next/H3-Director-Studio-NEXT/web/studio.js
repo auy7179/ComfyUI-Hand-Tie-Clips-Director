@@ -24,6 +24,41 @@ function input(value='', placeholder='') {const n=el('input');n.value=value;n.pl
 function area(value='', placeholder='') {const n=el('textarea');n.value=value;n.placeholder=placeholder;return n;}
 function loadCss(){if(document.getElementById('dn-next-css'))return;const n=el('link');n.id='dn-next-css';n.rel='stylesheet';n.href=new URL('./studio.css',import.meta.url).href;document.head.append(n);}
 
+// P3: browse existing saved Bible; selections are NEXT draft metadata only.
+const ROLE_LABEL={identity:'ตัวละคร',wardrobe:'ชุด',background:'สถานที่',prop:'พร็อพ',product:'สินค้า',pose_motion:'ท่าทาง',bodyshape:'รูปร่าง',style:'สไตล์',helper:'ตัวช่วย',generic:'ทั่วไป',unknown:'ยังไม่จัดประเภท'};
+function thumb(a,member=null){
+    const img=el('img','','dn-thumb');img.alt=a.label||a.file;img.loading='lazy';
+    const query=member===null?new URLSearchParams({file:a.file,source:a.source,w:'192'}):new URLSearchParams({name:a.file,member:String(member),w:'192'});
+    img.src=api.apiURL((member===null?'/h3_ref_chain/sandtie/thumb?':'/h3_ref_chain/refmod_thumb?')+query);
+    img.onerror=()=>{img.hidden=true;};return img;
+}
+function openLibrary(p,onUse){
+    const d=el('dialog','','dn-library'),head=el('header','','dn-header'),tools=el('div','','dn-toolbar'),status=el('p','กำลังอ่านคลังเดิม…','dn-muted'),body=el('div','','dn-lib-body'),grid=el('div','','dn-lib-grid'),detail=el('section','','dn-panel');
+    const search=input('','ค้นหา ชื่อ / @tag / ไฟล์'),category=el('select');
+    for(const [k,label] of [['all','ทุกประเภท'],...Object.entries(ROLE_LABEL)]){const o=el('option',label);o.value=k;category.append(o);}
+    let rows=[],selected=null,serial=0,page=0;
+    const prev=button('‹',()=>{page--;draw();}),next=button('›',()=>{page++;draw();}),count=el('small','','dn-muted');
+    head.append(el('strong','Shared Asset Library · Read only'),button('×',()=>d.close(),'dn-close'));tools.append(search,category,prev,count,next,button('Refresh',load));body.append(grid,detail);d.append(head,tools,status,body);document.body.append(d);d.addEventListener('close',()=>{serial++;d.remove();});d.showModal();
+    search.oninput=category.onchange=()=>{page=0;draw();};
+    async function load(){const seq=++serial;selected=null;rows=[];draw();status.textContent='กำลังอ่านคลังเดิม…';try{const r=await rpc('library');if(seq!==serial||!d.isConnected||!d.open)return;rows=r.assets;page=0;status.textContent=rows.length+' รายการจาก Reference Bible ที่บันทึกไว้ · '+(r.warnings.join(' · ')||'ไม่แก้ไขคลังต้นฉบับ');draw();}catch(e){if(seq===serial&&d.isConnected&&d.open)status.textContent=String(e.message||e);}}
+    function draw(){const q=search.value.toLowerCase().trim().split(/\s+/).filter(Boolean),filtered=rows.filter(a=>(category.value==='all'||a.role===category.value)&&q.every(w=>[a.label,a.tag,a.file,a.description,a.role,ROLE_LABEL[a.role]].join(' ').toLowerCase().includes(w)));page=Math.max(0,Math.min(page,Math.ceil(filtered.length/30)-1));grid.replaceChildren();count.textContent=(page+1)+' / '+Math.max(1,Math.ceil(filtered.length/30));prev.disabled=page===0;next.disabled=(page+1)*30>=filtered.length;
+        for(const a of filtered.slice(page*30,page*30+30)){const b=button('',()=>pick(a),'dn-lib-card');b.append(thumb(a),el('strong',a.label),el('small',ROLE_LABEL[a.role]+' · '+a.source,'dn-muted'));if(p.refs.some(r=>r.asset_id===a.asset_id))b.append(el('small','Active','dn-ok'));grid.append(b);}
+        if(!filtered.length)grid.append(el('p','ไม่พบรายการที่ตรงกัน (หากคลังยังไม่มีข้อมูล ให้เปิด Reference Bible เดิมเพื่อตรวจสอบ)','dn-muted'));if(!selected)detail.replaceChildren(el('p','เลือก Asset เพื่อดูรายละเอียด','dn-muted'));
+    }
+    function pick(a){selected=a;const seq=++serial;detail.replaceChildren(thumb(a),el('h3',a.label),el('p','@'+a.tag+' · '+ROLE_LABEL[a.role]+' · '+a.file),el('p',a.description||'ไม่มีคำอธิบาย','dn-muted'),el('p',a.profile_notes,'dn-muted'),el('p','Voice metadata: '+(a.voice_hint||'ไม่ระบุ')+' · '+(a.voice_policy||'unknown')+' (ยังไม่ผูกเสียง)','dn-muted'));
+        let selectedMembers=a.members===null?null:[...a.members],checked=false;
+        const owner=el('select'),none=el('option','ไม่กำหนด');none.value='';owner.append(none);for(const r of p.refs.filter(r=>r.asset?.role==='identity')){const o=el('option',r.label||r.asset_id);o.value=r.id;owner.append(o);}
+        const needsOwner=['wardrobe','pose_motion','bodyshape'].includes(a.role);if(needsOwner)detail.append(field('Assigned to · เลือกตัวละคร',owner));
+        const members=el('div','','dn-members'),use=button('Use in this Production',()=>{if(a.ambiguous||p.refs.some(r=>r.asset_id===a.asset_id))return;if(needsOwner&&!owner.value){status.textContent='เลือกตัวละครที่เป็นเจ้าของ Asset ก่อน';return;}if(checked&&selectedMembers!==null&&!selectedMembers.length){status.textContent='ต้องเลือกอย่างน้อยหนึ่ง Member';return;}onUse(a,owner.value,selectedMembers,checked);d.close();},'dn-primary');
+        use.disabled=a.ambiguous||p.refs.some(r=>r.asset_id===a.asset_id)||a.role==='unknown';if(a.ambiguous||a.role==='unknown')detail.append(el('p','ตรวจประเภทหรือรายการซ้ำในคลังเดิมก่อนใช้','dn-error'));
+        if(a.source==='refmod'){
+            const inspect=button('Inspect RefMod members',async()=>{inspect.disabled=true;try{const r=await api.fetchApi('/h3_ref_chain/refmod_inspect?name='+encodeURIComponent(a.file));const j=await r.json();if(seq!==serial||!d.isConnected||!d.open)return;if(!r.ok||!j.ok||!Array.isArray(j.members))throw Error(j.error||'RefMod unavailable');const all=j.members.filter(m=>Number.isInteger(m.index)&&m.index>=0);checked=true;selectedMembers=selectedMembers===null?all.map(m=>m.index):selectedMembers.filter(i=>all.some(m=>m.index===i));members.replaceChildren(el('p','เลือก Member สำหรับ Production นี้เท่านั้น · '+all.length+' members','dn-muted'),el('p','Inherited voice: '+(j.voice?.file||'ไม่ระบุ')+' (metadata only)','dn-muted'));for(const m of all){const c=el('input');c.type='checkbox';c.checked=selectedMembers.includes(m.index);c.onchange=()=>{selectedMembers=c.checked?[...selectedMembers,m.index].sort((x,y)=>x-y):selectedMembers.filter(i=>i!==m.index);};const label=el('label','','dn-member');label.append(c,thumb(a,m.index),el('span',m.index+' · '+m.name+' · '+m.kind));members.append(label);}}catch(e){if(seq===serial&&d.isConnected&&d.open){members.replaceChildren(el('p',String(e.message||e),'dn-error'));inspect.disabled=false;}}});detail.append(inspect,members);
+        }
+        detail.append(use);
+    }
+    load();
+}
+
 export function openStudio(){
     if(active?.isConnected){active.focus();return;}
     loadCss();const dialog=el('dialog','','dn-shell');active=dialog;
@@ -32,7 +67,7 @@ export function openStudio(){
     const layout=el('div','','dn-layout'), left=el('section','','dn-panel'), center=el('section','','dn-panel'), right=el('section','','dn-panel');
     const status=el('div','กำลังเปิด NEXT…','dn-status'), footer=el('footer','','dn-footer');
     const title=el('div','','dn-brand');title.append(el('strong','H3 Director Studio'),el('span','NEXT','dn-next'),el('small','Development preview','dn-muted'));
-    const version=el('small','','dn-muted');header.append(title,version,button('×',()=>close(),'dn-close'));
+    const version=el('small','','dn-muted');header.append(title,version,button('Maximize',e=>{const big=dialog.classList.toggle('dn-max');e.currentTarget.textContent=big?'Restore size':'Maximize';}),button('×',()=>close(),'dn-close'));
     layout.append(left,center,right);dialog.append(header,tabs,toolbar,status,layout,footer);document.body.append(dialog);
     function say(message,err=false){status.textContent=message;status.classList.toggle('dn-error',err);}
     function close(){if(state.busy){say('กำลังบันทึก/โหลด กรุณารอให้เสร็จก่อน',true);return;}if(state.dirty&&!confirm('ทิ้งการแก้ไขที่ยังไม่ได้ Save หรือไม่?'))return;dialog.close();}
@@ -58,14 +93,15 @@ export function openStudio(){
         picker.value=state.p?.id||'';picker.onchange=()=>{const id=picker.value;if(!id||!discardOK()){picker.value=state.p?.id||'';return;}work(async()=>{await open(id);say('เปิด Production แล้ว');});};
         toolbar.append(el('span',MODES[state.mode],'dn-mode'),picker,button('+ New Production',create,'dn-primary'),button('Refresh',()=>{if(discardOK())work(async()=>{await list();if(state.p)await open(state.p.id);say('โหลดรายการใหม่แล้ว');});}));
         if(state.warnings.length)toolbar.append(el('small',state.warnings.join(' · '),'dn-error'));
-        left.append(el('h3','Active REFS'),el('p','ทดลองจัดรายการอ้างอิงด้วย ID เท่านั้น ยังไม่เชื่อม Asset Library หรือไฟล์ Native','dn-muted'));
+        left.append(el('h3','Active REFS'),el('p','เลือกจากคลังเดิม · เก็บใน Production นี้เท่านั้น ยังไม่ส่งเข้า Native','dn-muted'));
         center.append(el('h3','Creative Workspace'));
         const p=state.p;
         if(!p){center.append(el('p','สร้าง Production ใหม่ หรือเลือกงานที่มีอยู่ เพื่อเริ่มทดลอง Workspace','dn-empty'));}
         else {
-            for(const r of p.refs){const card=el('div','','dn-ref');card.append(el('strong',typeof r.label==='string'&&r.label?r.label:r.asset_id),el('small',r.asset_id,'dn-muted'),button('×',()=>{p.refs=p.refs.filter(x=>x.id!==r.id);state.dirty=true;paint();},'dn-remove'));left.append(card);}
+            left.append(button('+ Asset Library',()=>openLibrary(p,(a,owner,members,checked)=>{if(state.p!==p||p.refs.some(r=>r.asset_id===a.asset_id))return;p.refs.push({id:newId('ref'),asset_id:a.asset_id,label:a.label,asset:clone(a),owner_ref:owner||null,members,member_header_checked:checked});state.dirty=true;paint();say('เพิ่ม Asset ใน Draft แล้ว · กด Save');}),'dn-primary'));
+            for(const r of p.refs){const card=el('div','','dn-ref');if(r.asset)card.append(thumb(r.asset));card.append(el('strong',typeof r.label==='string'&&r.label?r.label:r.asset_id),el('small',r.asset?(ROLE_LABEL[r.asset.role]||r.asset.role)+' · '+r.asset.source+(r.members?' · '+r.members.length+' members':''):'Test ID · '+r.asset_id,'dn-muted'));if(r.owner_ref)card.append(el('small','Assigned to: '+(p.refs.find(x=>x.id===r.owner_ref)?.label||'Missing owner'),'dn-muted'));card.append(button('×',()=>{if(p.refs.some(x=>x.owner_ref===r.id)){say('ถอด Asset ที่ผูกกับตัวละครนี้ก่อน',true);return;}p.refs=p.refs.filter(x=>x.id!==r.id);state.dirty=true;paint();},'dn-remove'));left.append(card);}
             const refId=input('','asset-id (a-z, 0-9, _ , -)'),label=input('','ชื่อสำหรับแสดงผล');
-            left.append(field('Asset ID',refId),field('Label',label),button('+ Add test REF',()=>{const id=refId.value.trim();if(!/^[a-z][a-z0-9_-]{0,63}$/.test(id)||/^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/.test(id)){say('Asset ID ไม่ถูกต้อง (ใช้ตัวเล็กและตัวเลข)',true);return;}p.refs.push({id:newId('ref'),asset_id:id,label:label.value.trim()});state.dirty=true;paint();}));
+            const testFields=el('details');testFields.append(el('summary','Advanced · Test ID'),field('Asset ID',refId),field('Label',label),button('+ Add test REF',()=>{const id=refId.value.trim();if(!/^[a-z][a-z0-9_-]{0,63}$/.test(id)||/^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/.test(id)){say('Asset ID ไม่ถูกต้อง (ใช้ตัวเล็กและตัวเลข)',true);return;}p.refs.push({id:newId('ref'),asset_id:id,label:label.value.trim()});state.dirty=true;paint();}));left.append(testFields);
             const name=input(typeof p.settings.title==='string'?p.settings.title:'','ตั้งชื่อ Production');name.oninput=()=>{p.settings.title=name.value;dirty();};
             const brief=area(p.brief,'พิมพ์บรีฟภาษาไทย เช่น เจย์กับนนท์เจอกันครั้งแรกในบาร์ 20 วิ');brief.className='dn-brief';brief.oninput=()=>{p.brief=brief.value;dirty();};
             center.append(field('ชื่อ Production',name),field('Production Brief',brief));
@@ -74,9 +110,9 @@ export function openStudio(){
             const send=button('Add note',()=>{if(!note.value.trim())return;p.chat.push({role:'user',text:note.value.trim()});state.dirty=true;paint();});
             note.oninput=()=>{send.disabled=!note.value.trim();};send.disabled=true;
             center.append(el('h4','Creative notes · local only'),chat,note,send);
-            const script=area(typeof p.draft.script==='string'?p.draft.script:'','พื้นที่เก็บ Script ที่พิมพ์เอง');script.oninput=()=>{p.draft.script=script.value;dirty();};center.append(field('Manual Script Draft',script));
+            const script=area(typeof p.draft.script==='string'?p.draft.script:'','พื้นที่เก็บ Script ที่พิมพ์เอง');script.oninput=()=>{p.draft.script=script.value;dirty();};const scriptBox=el('details');script.setAttribute('aria-label','Manual Script Draft');scriptBox.append(el('summary','Manual Script Draft'),script);center.append(scriptBox);
         }
-        right.append(el('h3','Production Inspector'),el('p','Phase 1 P2 · UI Shell','dn-muted'));
+        right.append(el('h3','Production Inspector'),el('p','Phase 1 P3A · Asset Workspace','dn-muted'));
         for(const x of ['Story & Acting Beats','CAM Build','Presets & Direction','Adaptive Timeline','Reference & Voice Plan','Guardian']){const row=el('div','','dn-inspect');row.append(el('span',x),el('small','Planned','dn-muted'));right.append(row);}
         right.append(el('h3','Native Bridge'),button('Check Native',probeNative,'dn-primary'));
         if(state.probe){const q=state.probe;right.append(el('p',q.node||'Native node not found'),el('p','Schema: '+q.schema_status,q.schema_status==='compatible_shape'?'dn-ok':'dn-error'),el('p','Runtime: unknown · Queue: blocked','dn-muted'));if(q.missing?.length)right.append(el('small','Missing: '+q.missing.join(', ')));if(q.fingerprint)right.append(el('small',q.fingerprint.slice(0,16)+'…','dn-muted'));}else right.append(el('p','ยังไม่ได้ตรวจ schema','dn-muted'));

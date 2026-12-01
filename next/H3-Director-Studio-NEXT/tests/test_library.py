@@ -1,0 +1,69 @@
+import importlib
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT.parent))
+api = importlib.import_module(ROOT.name + '.studio_api')
+f = importlib.import_module(ROOT.name + '.foundation')
+
+class LibraryTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.user = Path(self.tmp.name)
+        self.root = self.user / 'director_next/productions'
+        self.bank = self.user / 'default/htc_sandtie/ref_bank.json'
+        self.registry = self.user / 'sandpies_th_en/character_registry.json'
+        self.bank.parent.mkdir(parents=True)
+        self.registry.parent.mkdir(parents=True)
+
+    def write(self, bank, profiles):
+        self.bank.write_text(json.dumps(bank, ensure_ascii=False), encoding='utf-8')
+        self.registry.write_text(json.dumps(profiles, ensure_ascii=False), encoding='utf-8')
+
+    def test_read_only_profiles_and_members(self):
+        self.write({'items':[{'source':'refmod','file':'cast/JAY.safetensors','tag':'jay','role':'subject','members':[0,2],'voice':'jay.wav'}, {'source':'image','file':'outfit.png','tag':'outfit','role':'subject'}, {'file':'bar.png','role':'place'}]}, {'refmod:cast/JAY':{'asset_type':'identity','asset_name':'เจย์','voice_file':'jay-ref.wav','voice_mode':'timbre'}, 'image:outfit.png':{'asset_type':'wardrobe','owner':'jay'}})
+        before = (self.bank.read_bytes(), self.registry.read_bytes())
+        result = api.dispatch(self.root, {'action':'library'})
+        jay, outfit, bar = result['assets']
+        self.assertEqual((jay['label'],jay['role'],jay['members'],jay['voice_hint']),('เจย์','identity',[0,2],'jay-ref.wav'))
+        self.assertEqual((outfit['role'],outfit['owner_hint'],bar['role']),('wardrobe','jay','background'))
+        self.assertEqual(before,(self.bank.read_bytes(), self.registry.read_bytes()))
+        self.assertFalse(result['media_verified'])
+        self.assertFalse(self.root.exists())
+        self.assertEqual(api.read_library(self.root),result)
+
+    def test_legacy_unsafe_duplicate_unknown(self):
+        self.write([{'file':'a.png','role':'subject'},{'file':'a.png'},{'file':'../evil.png'},{'source':'refmod','file':'C:/evil'},{'file':'folder/unsafe.png'},{'file':'prop.png','role':'prop','members':[True]}],{})
+        a,b = api.read_library(self.root)['assets']
+        self.assertTrue(a['ambiguous'])
+        self.assertEqual(a['role'],'unknown')
+        self.assertEqual(b['role'],'prop')
+        self.assertIsNone(b['members'])
+
+    def test_missing_corrupt_symlink(self):
+        result=api.read_library(self.root)
+        self.assertEqual(result['assets'],[])
+        self.assertEqual(len(result['warnings']),2)
+        self.bank.write_text('bad')
+        self.registry.write_text('{}')
+        self.assertIn('Cannot read library',api.read_library(self.root)['warnings'][0])
+        self.bank.unlink()
+        other=self.user/'other.json';other.write_text('[{"file":"secret.png"}]')
+        self.bank.symlink_to(other)
+        self.assertEqual(api.read_library(self.root)['assets'],[])
+        self.assertIn('Unsafe library path',api.read_library(self.root)['warnings'][0])
+
+    def test_existing_p2_state_and_asset_snapshot(self):
+        self.write([{'file':'jay.png','name':'JAY','role':'subject'}],{'image:jay.png':{'asset_type':'identity'}})
+        store=f.Store(self.root); p=store.create('film-old','film');mv=store.create('mv-old','mv')
+        p['refs']=[{'id':'test-jay','asset_id':'jay','label':'JAY'}];p['brief']='บรีฟเดิม';p=store.save(p,0)
+        asset=api.read_library(self.root)['assets'][0];p['refs'].append({'id':'real-jay','asset_id':asset['asset_id'],'asset':asset,'owner_ref':None,'members':None,'member_header_checked':False});p=store.save(p,1)
+        self.assertEqual(store.read('film-old'),p);self.assertEqual(store.read('mv-old'),mv)
+        self.assertEqual(store.restore('film-old',2)['refs'],[{'id':'test-jay','asset_id':'jay','label':'JAY'}])
+
+if __name__=='__main__': unittest.main()

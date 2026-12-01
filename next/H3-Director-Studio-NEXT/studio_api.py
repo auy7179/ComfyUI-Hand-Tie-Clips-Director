@@ -5,7 +5,7 @@ import json
 from pathlib import Path
 from urllib.parse import urlsplit
 from aiohttp import web
-from .foundation import Store, valid_id
+from .foundation import Store, valid_id, digest
 from .bridge import probe
 
 VERSION = json.loads(Path(__file__).with_name('NEXT_VERSION.json').read_text(encoding='utf-8'))
@@ -52,10 +52,84 @@ def inventory(store):
     return {'productions': rows, 'warnings': warnings, 'version': VERSION}
 
 
+# Read existing library snapshots without invoking the Native Bible seed/prune path.
+def read_library(root):
+    user = Path(root).resolve().parent.parent
+    warnings = []
+
+    def load(rel, default):
+        path = user / rel
+        if any(p.is_symlink() for p in (path, *path.parents) if p != user and user in p.parents):
+            warnings.append('Unsafe library path: ' + rel)
+            return default
+        if not path.is_file():
+            warnings.append('Library file not found: ' + rel)
+            return default
+        try:
+            with path.open('rb') as f:
+                data = f.read(8 * 1024 * 1024 + 1)
+            if len(data) > 8 * 1024 * 1024:
+                raise ValueError('library too large')
+            return json.loads(data)
+        except (OSError, ValueError):
+            warnings.append('Cannot read library: ' + rel)
+            return default
+
+    bank = load('default/htc_sandtie/ref_bank.json', [])
+    profiles = load('sandpies_th_en/character_registry.json', {})
+    items = bank.get('items', []) if isinstance(bank, dict) else bank
+    if not isinstance(items, list) or not isinstance(profiles, dict):
+        raise ValueError('Unknown library schema')
+    rows, seen = [], {}
+    def s(value, limit=400):
+        return value.strip()[:limit] if isinstance(value, str) else ''
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        source = item.get('source', 'image')
+        file = s(item.get('file'), 1000).replace('\\', '/')
+        if source not in ('image', 'refmod') or not file or ':' in file or any(x in ('', '.', '..') for x in file.split('/')) or any(ord(c) < 32 for c in file):
+            continue
+        if source == 'image' and '/' in file:
+            continue
+        if source == 'refmod' and file.lower().endswith('.safetensors'):
+            file = file[:-12]
+        if not file:
+            continue
+        key = source + ':' + file
+        if key in seen:
+            seen[key]['ambiguous'] = True
+            continue
+        meta = profiles.get(key, {})
+        if not isinstance(meta, dict):
+            meta = {}
+        kind = meta.get('asset_type') or meta.get('role') or {'place':'background','prop':'prop'}.get(item.get('role'), 'unknown')
+        kind = {'character':'identity','location':'background','place':'background','subject':'unknown'}.get(kind, kind) if isinstance(kind,str) else 'unknown'
+        if kind not in ('identity','wardrobe','bodyshape','background','prop','product','pose_motion','style','helper','generic'):
+            kind = 'unknown'
+        members = item.get('members')
+        members = members if isinstance(members,list) and members and all(type(n) is int and n >= 0 for n in members) and len(set(members)) == len(members) else None
+        row = {'asset_id':'asset-'+digest(key)[:32], 'source':source, 'file':file,
+               'label':s(meta.get('asset_name'),120) or s(item.get('name'),120) or file,
+               'tag':s(item.get('tag'),80), 'role':kind, 'owner_hint':s(meta.get('owner'),80),
+               'description':s(item.get('desc'),4000), 'profile_notes':s(meta.get('profile_notes'),2500),
+               'voice_hint':s(meta.get('voice_file')) or s(item.get('voice')),
+               'voice_policy':s(meta.get('voice_mode'),40), 'members':members,
+               'ambiguous':False}
+        seen[key] = row
+        rows.append(row)
+        if len(rows) >= 2000:
+            warnings.append('Library limited to first 2000 entries')
+            break
+    return {'assets':rows,'warnings':warnings,'source':'saved_bible_and_profiles','media_verified':False}
+
+
 def dispatch(root, body):
     if not isinstance(body, dict):
         raise ValueError('request must be an object')
     action = body.get('action')
+    if action == 'library':
+        return read_library(root)
     if action == 'probe':
         return probe(body.get('object_info'), body.get('node', 'HandTieClips'))
     store = Store(root)
