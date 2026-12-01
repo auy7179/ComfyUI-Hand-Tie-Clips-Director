@@ -1,5 +1,6 @@
 """Read-only Native capability and graph-export spike. No queue/execute API."""
 import copy
+import re
 from fractions import Fraction
 from .foundation import canonical, digest, require, validate
 
@@ -93,3 +94,107 @@ def assert_fresh(candidate, production, graph, object_info):
     require(digest(candidate['graph'])==candidate['candidate_digest'], 'candidate changed')
     caps = probe(object_info, graph[candidate['target']]['class_type'])
     require(caps['fingerprint']==candidate['engine_fingerprint'], 'stale engine schema')
+
+
+def compile_reference_preview(production, catalog, headers):
+    """Pure ordered register candidate; never certifies native media or queues.
+
+    Header metadata is supplied by the live UI GET. Bundle loader follows
+    native member index order, not selection click order. Do not emit guessed
+    Picture/Audio ordinals. Native may expand looks, inject pin media, and
+    inherit RefMod voice; those remain runtime checks.
+    """
+    p = validate(production)
+    require(isinstance(catalog, list) and isinstance(headers, dict), 'invalid catalog/header snapshot')
+    rows = {a['asset_id']: a for a in catalog}
+    refs, subjects, mapping, errors, notes = [], {}, [], [], []
+    active = p['refs']
+    subject_ids = {}
+    for r in active:
+        a = rows.get(r['asset_id'])
+        if a and not a.get('ambiguous') and a.get('role') == 'identity':
+            subject_ids[r['id']] = len(subject_ids) + 1
+    tags, seen_assets = set(), set()
+    total = {'image_rows':0,'selected_visual_members':0,'video_members':0,'voice_candidates':0}
+    for i, r in enumerate(active, 1):
+        a = rows.get(r['asset_id'])
+        name = str(r.get('label') or r['asset_id'])[:120]
+        def error(message): errors.append(name + ': ' + message)
+        def note(message): notes.append(name + ': ' + message)
+        if not a or not isinstance(r.get('asset'), dict):
+            error('missing catalog asset or Test ID'); continue
+        if r['asset_id'] in seen_assets:
+            error('duplicate Asset'); continue
+        seen_assets.add(r['asset_id'])
+        if a.get('ambiguous') or a.get('role') == 'unknown':
+            error('ambiguous/unknown asset role'); continue
+        keys = ('source','file','tag','role','voice_hint','voice_policy','members','owner_hint')
+        if any(a.get(k) != r['asset'].get(k) for k in keys):
+            error('catalog changed; reopen REF'); continue
+        tag = str(a.get('tag') or '').lstrip('@')
+        if not re.fullmatch(r'[A-Za-z0-9_][A-Za-z0-9_-]{0,79}', tag) or tag in tags:
+            error('missing/duplicate/invalid native tag'); continue
+        tags.add(tag)
+        role = a['role']; subject = subject_ids.get(r['id'])
+        if role in ('wardrobe','bodyshape','pose_motion'):
+            subject = subject_ids.get(r.get('owner_ref'))
+            if subject is None: error('missing active identity owner'); continue
+        row = {'tag':tag,'file':a['file'],'source':a['source'],'subject':subject,
+               'retention':('fully_preserved' if role=='identity' else 'partially_copy' if role in ('wardrobe','bodyshape') else 'prop' if role in ('prop','product','helper') else 'reference'),
+               'desc':a.get('description') or ''}
+        if role == 'identity':
+            if re.search(r'@[A-Za-z0-9_]+', name): error('subject name contains reference token'); continue
+            subjects[str(subject)] = {'name':name,'locked':'','context':''}
+        entry = {'rail_order':i,'ref_id':r['id'],'tag':tag,'name':name,'subject':subject,'role':role,'members':None,'voice':'not applicable'}
+        inherited = ''
+        if a['source']=='refmod':
+            h = headers.get(r['id'])
+            if not isinstance(h,dict) or h.get('ok') is not True or not isinstance(h.get('members'),list):
+                error('fresh Native member header unavailable'); continue
+            members = h['members']; by_index = {}
+            for m in members:
+                if isinstance(m,dict) and type(m.get('index')) is int and m['index']>=0 and m['index'] not in by_index:
+                    by_index[m['index']] = m
+            chosen = r.get('members')
+            if len(by_index)!=len(members) or not isinstance(chosen,list) or not chosen or any(type(x) is not int or x not in by_index or by_index[x].get('kind') not in ('image','video') for x in chosen) or len(set(chosen))!=len(chosen):
+                error('invalid/empty visual member subset'); continue
+            # Native load_bundle_visuals iterates original member indices.
+            chosen = sorted(chosen); row['members']=chosen;entry['members']=chosen
+            total['selected_visual_members']+=sum(by_index[x]['kind']=='image' for x in chosen)
+            total['video_members']+=sum(by_index[x]['kind']=='video' for x in chosen)
+            inherited = (h.get('voice') or {}).get('file','') if isinstance(h.get('voice'),dict) else ''
+            if h.get('kind') != 'bundle': note('non-bundle member filtering/expansion requires runtime check')
+        else:
+            total['image_rows']+=1
+        if role=='identity':
+            # Preserve native row/inherited semantics. Never guess from image names.
+            bible = a.get('voice_bible') or ''
+            profile = a.get('voice_profile') or ''
+            selected = bible or inherited
+            if r.get('voice_review')=='no_reference':
+                entry['voice']='no reference requested'
+                if inherited: error('native inherited voice cannot be disabled safely in this preview')
+            elif selected:
+                entry['voice']=selected + (' (Bible row)' if bible else ' (native inherited)')
+                total['voice_candidates']+=1
+                if bible:
+                    if not isinstance(bible,str) or any(c in bible for c in '/\\:') or bible in ('.','..'):
+                        error('invalid voice filename')
+                    else: row['voice']=bible
+                if len({x for x in (profile,bible,inherited) if x})>1:
+                    note('voice metadata differs; retaining Native Bible/inherited priority; no identity inferred')
+            else:
+                entry['voice']='no native reference; generate voice later'
+                if profile: note('profile-only voice is not injected automatically')
+        elif inherited:
+            error('non-identity RefMod has inherited voice; isolation not proven')
+        refs.append(row); mapping.append(entry)
+    if not active: errors.append('No Active REFS')
+    if total['image_rows']>9: errors.append('Plain image rows exceed baseline 9 per encode if all active')
+    if total['image_rows']+total['selected_visual_members']>20: notes.append('Selected image count exceeds 20 if all active; schedule by hop before render')
+    if total['video_members']>3: notes.append('Selected video count exceeds 3 if all active; schedule by hop')
+    if total['voice_candidates']>3: notes.append('Voice candidates exceed 3 if all active; schedule by hop')
+    return {'production_id':p['id'],'revision':p['revision'],'production_digest':digest(p),
+            'status':'blocked' if errors else 'draft_preview','errors':errors,'notes':notes,
+            'mapping':mapping,'counts':total,'ref_plan':{'refs':refs,'subjects':subjects} if not errors else None,
+            'media_verified':False,'queue_allowed':False,'source':BASE}

@@ -73,8 +73,8 @@ class LibraryTest(unittest.TestCase):
         p=f.new_production('film-a','film');p['refs']=[{'id':'jay','asset_id':a['asset_id'],'asset':a,'label':'JAY','members':[0],'member_header_checked':True}]
         before=(self.bank.read_bytes(),self.registry.read_bytes())
         report=api.review_refs(self.root,p)
-        self.assertTrue(any('conflicting voice' in x for x in report['issues']))
-        self.assertTrue(any('binding unverified' in x for x in report['issues']))
+        self.assertTrue(any('voice metadata differs' in x for x in report['notes']))
+        self.assertTrue(any('runtime not tested' in x for x in report['notes']))
         self.assertFalse(report['queue_allowed']);self.assertEqual(before,(self.bank.read_bytes(),self.registry.read_bytes()))
         self.write([{'source':'refmod','file':'jay','tag':'jay','voice':'JAY.mp3'}],{'refmod:jay':{'asset_type':'identity','voice_file':'JAY.mp3','voice_mode':'timbre'}})
         self.assertTrue(any('catalog changed' in x for x in api.review_refs(self.root,p)['issues']))
@@ -111,5 +111,20 @@ class LibraryTest(unittest.TestCase):
         org['assets'][aid]={'group':'Casual','tags':['a','a'],'favorite':True}
         with self.assertRaises(ValueError):api.save_organization(self.root,org,0)
         self.assertEqual(api.read_organization(self.root)['revision'],0)
+
+    def test_compiler_order_native_voice_and_subset(self):
+        self.write([{'source':'refmod','file':'nont','tag':'nont','name':'NONT','voice':'NON.mp3'}, {'file':'jay.png','tag':'jay','name':'JAY'}, {'file':'shirt.png','tag':'shirt'}], {'refmod:nont':{'asset_type':'identity','voice_file':'NONT.mp3'},'image:jay.png':{'asset_type':'identity'},'image:shirt.png':{'asset_type':'wardrobe'}})
+        a,b,c=api.read_library(self.root)['assets'];p=f.new_production('film-a','film')
+        p['refs']=[{'id':k,'asset_id':x['asset_id'],'asset':x,'label':x['label']} for k,x in [('nont',a),('jay',b),('shirt',c)]]
+        p['refs'][0]['members']=[2,0];p['refs'][2]['owner_ref']='jay'
+        hdr={'nont':{'ok':True,'kind':'bundle','members':[{'index':i,'kind':'image','name':'JAY_'+str(i)} for i in range(3)],'voice':{'file':'NON.mp3'}}}
+        before=(self.bank.read_bytes(),self.registry.read_bytes())
+        r=api.dispatch(self.root,{'action':'compile_refs','production':p,'headers':hdr})
+        self.assertFalse(r['errors']);self.assertFalse(r['queue_allowed']);self.assertEqual(r['ref_plan']['refs'][0]['members'],[0,2]);self.assertEqual(r['ref_plan']['refs'][0]['voice'],'NON.mp3');self.assertEqual(r['ref_plan']['refs'][2]['subject'],2);self.assertEqual(r['ref_plan']['subjects']['1']['name'],'NONT')
+        p['refs'][0],p['refs'][1]=p['refs'][1],p['refs'][0];r=api.dispatch(self.root,{'action':'compile_refs','production':p,'headers':hdr});self.assertEqual([x['tag'] for x in r['ref_plan']['refs']],['jay','nont','shirt']);self.assertEqual(r['ref_plan']['refs'][2]['subject'],1)
+        self.assertEqual(before,(self.bank.read_bytes(),self.registry.read_bytes()))
+        p['refs'][1]['voice_review']='no_reference';r=api.dispatch(self.root,{'action':'compile_refs','production':p,'headers':hdr});self.assertIsNone(r['ref_plan']);self.assertTrue(any('inherited voice' in e for e in r['errors']))
+        p['refs'][1]['voice_review']='unreviewed';p['refs'][1]['members']=[99];self.assertIsNone(api.dispatch(self.root,{'action':'compile_refs','production':p,'headers':hdr})['ref_plan'])
+        self.assertIsNone(api.dispatch(self.root,{'action':'compile_refs','production':p,'headers':{}})['ref_plan'])
 
 if __name__=='__main__': unittest.main()

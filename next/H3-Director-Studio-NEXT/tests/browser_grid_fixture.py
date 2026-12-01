@@ -11,7 +11,7 @@ async def main():
       browser=await pw.chromium.launch(executable_path='/usr/bin/chromium',args=['--no-sandbox']);page=await browser.new_page(viewport={'width':1440,'height':1000});errors=[];page.on('pageerror',lambda e:errors.append(str(e)));page.on('dialog',lambda d:d.accept())
       def backend(source,action,body):
         if action=='/director_next/v1/studio': return api.dispatch(root,body)
-        if action.startswith('/h3_ref_chain/refmod_inspect'): return {'ok':True,'members':[{'index':i,'name':f'JAY_{i}.png','kind':'image'} for i in range(6)],'voice':{'file':'NONT.mp3'}}
+        if action.startswith('/h3_ref_chain/refmod_inspect'): return {'ok':True,'kind':'bundle','members':[{'index':i,'name':f'JAY_{i}.png','kind':'image'} for i in range(6)],'voice':{'file':'NONT.mp3'}}
         raise ValueError(action)
       await page.expose_binding('dnFixture',backend)
       await page.set_content('<html><head></head><body><button id="open">Open node</button></body></html>');await page.add_style_tag(content=(P/'web/studio.css').read_text())
@@ -83,5 +83,12 @@ async def main():
       await page.get_by_text('FILM / CLIP',exact=True).first.click()
       await expect(page.locator('.dn-ref-tile')).to_have_count(2)
       await expect(page.locator('.dn-ref-tile').first).to_contain_text('4 members')
+      await page.locator('.dn-ref-tile').first.get_by_role('button',name='↓').click()
+      await expect(page.locator('.dn-ref-tile').first).to_contain_text('rabbit')
+      await page.get_by_text('Compile REFS',exact=True).click();await expect(page.locator('.dn-status')).to_contain_text('สร้าง Native REFS draft')
+      await expect(page.locator('.dn-panel').last).to_contain_text('#1 @rabbit')
+      await page.get_by_placeholder('บันทึกแนวคิด / ข้อกำกับ (ยังไม่เรียก AI)').fill('note 1');await page.get_by_text('Add note',exact=True).click();await page.get_by_role('button',name='Edit',exact=True).click();await page.locator('.dn-note-row textarea').fill('edited');await page.get_by_text('Update',exact=True).click();await expect(page.locator('.dn-note-row')).to_contain_text('edited');await page.get_by_role('button',name='Delete',exact=True).click();await expect(page.locator('.dn-note-row')).to_have_count(0)
+      await page.get_by_placeholder('บันทึกแนวคิด / ข้อกำกับ (ยังไม่เรียก AI)').fill('clear me');await page.get_by_text('Add note',exact=True).click();await page.get_by_text('Clear notes',exact=True).click();await expect(page.locator('.dn-note-row')).to_have_count(0)
+      await page.get_by_role('button',name='Save',exact=True).click();await expect(page.locator('.dn-status')).to_contain_text('revision 2')
       assert not errors,errors;assert before==(bank.read_bytes(),reg.read_bytes());await browser.close();print('PASS offline browser fixture: batch, member state, pending/owner guard, edit, shared organization, favorite, collection, cancel, isolation and unchanged library')
 asyncio.run(main())

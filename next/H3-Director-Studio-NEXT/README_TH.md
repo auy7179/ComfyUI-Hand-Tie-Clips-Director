@@ -1,6 +1,6 @@
-# H3 Director Studio NEXT — Phase 1 P3C
+# H3 Director Studio NEXT — Phase 1 P3D
 
-Version `0.1.4-dev-unified-assets-p3c` · integration-test-required. UI shell and independent production storage, NOT an AI Writer or renderer. Native and legacy Director remain unchanged. MIT; independent implementation, no Lite source copied.
+Version `0.1.5-dev-native-planning-p3d` · integration-test-required. UI shell and independent production storage, NOT an AI Writer or renderer. Native and legacy Director remain unchanged. MIT; independent implementation, no Lite source copied.
 
 ## เปิดใช้บน Windows (ไม่ต้องไล่โค้ด)
 
@@ -38,3 +38,9 @@ Optional developer verification: `python -m unittest discover -s tests -v` insid
 - Save selection as collection stores asset IDs only; Select collection stages them together, with fresh RefMod header checks and explicit owner choice. Missing/active/unavailable assets are skipped and reported. Delete collection removes only the collection. Collections do not auto-apply stale members or owner IDs from another production.
 - Shared organization persists under ComfyUI user directory `director_next/library/organization.json`, separate from production data and old library. Revision CAS, atomic file replacement, last-good backup; schema v1. No automatic data migration, no media writes. The user clarified NONT profile may contain JAY-named member files; names are not identity. Profile/Bible discrepancies still reported as metadata only. No voice binding or render.
 - P3B runtime acceptance reported by user. P3C still needs real ComfyUI UI acceptance; no LLM/GPU/Native execution. Standalone Voice Library, unregistered RefMods, effective media/subject compiler, graph qualification, automatic saves and production delete deferred.
+
+## P3D: ordered REFS / Notes / compiler
+- Active REFS: drag order handle or use ↑/↓, then Save. Staged assets retain click order. Member badges reflect native bundle file order (Native loader ignores selection order); original RefMod unchanged.
+- Notes can Edit / Delete / Clear; Save commits.
+- Check REFS separates metadata notices from errors. Native Bible voice takes precedence for explicit row; absent row inherits native RefMod voice. Profile-only hint is not injected. No-reference request with inherited voice blocks preview; no voice changes or filename-based identity inference.
+- Compile REFS fetches current member headers and emits ordered ref_plan draft and subject binding, no guessed Picture/Audio ordinals, no queue. Native media load, effective expansion, per-hop scheduling, actual timing and strict voice isolation still unverified. WRITE / RENDER stay disabled.

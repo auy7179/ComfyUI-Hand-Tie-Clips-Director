@@ -6,7 +6,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from aiohttp import web
 from .foundation import Store, valid_id, digest, validate, require, atomic_write, canonical
-from .bridge import probe
+from .bridge import probe, compile_reference_preview
 
 VERSION = json.loads(Path(__file__).with_name('NEXT_VERSION.json').read_text(encoding='utf-8'))
 MAX_BODY = 5 * 1024 * 1024
@@ -132,6 +132,7 @@ def review_refs(root, production):
     rows = {r['asset_id']:r for r in catalog['assets']}
     refs = {r['id']:r for r in p['refs']}
     issues = list(catalog['warnings'])
+    notes = []
     for r in p['refs']:
         label = str(r.get('label') or r['asset_id'])[:120]
         current = rows.get(r['asset_id'])
@@ -155,10 +156,10 @@ def review_refs(root, production):
                 issues.append(label + ': inspect and select members')
         if current['role'] == 'identity':
             if current['voice_conflict']:
-                issues.append(label + ': conflicting voice metadata (profile/Bible)')
+                notes.append(label + ': voice metadata differs (profile/Bible); Native priority preserved')
             if r.get('voice_review') != 'no_reference':
-                issues.append(label + ': voice binding unverified')
-    return {'id':p['id'], 'revision':p['revision'], 'issues':issues, 'media_verified':False, 'queue_allowed':False}
+                notes.append(label + ': Native voice runtime not tested')
+    return {'id':p['id'], 'revision':p['revision'], 'issues':issues, 'notes':notes, 'media_verified':False, 'queue_allowed':False}
 
 
 # NEXT-only shared organization. Asset identity stays keyed by the immutable
@@ -232,6 +233,8 @@ def dispatch(root, body):
         return save_organization(root,body['organization'],body['expected_revision'])
     if action == 'review_refs':
         return review_refs(root, body['production'])
+    if action == 'compile_refs':
+        return compile_reference_preview(body['production'], read_library(root)['assets'], body.get('headers', {}))
     if action == 'probe':
         return probe(body.get('object_info'), body.get('node', 'HandTieClips'))
     store = Store(root)

@@ -1,13 +1,13 @@
 {
-  "version": "0.1.4-dev-unified-assets-p3c",
+  "version": "0.1.5-dev-native-planning-p3d",
   "files": {
     "LICENSE": "c4af3a92a9eda67c673f36d97eef6b8b1d576f2bd29eb30a119d7ec26ddfb1b3",
-    "NEXT_VERSION.json": "97538e2201e6f6ecf60318fe743d4b9f1f5d6642723d68bab8d537f25049edaf",
+    "NEXT_VERSION.json": "a5eef73a84f8762ef8ab50f5c347bd65386dabf57b7ce3fd5f290327b76a8bcb",
     "__init__.py": "05d334d0ca0dc9987adfcc6d04c043d1b42c90a62ca60c3745a6e8c8a4825bb1",
-    "bridge.py": "237fcb666b2c4f18b81722451e76ea755e6a3d5f589a42ccae249bc7caf94e5b",
+    "bridge.py": "ed984ce9d431505c177a3b313790b00fc8610ead175e82a9c1b10cb3c8962eb9",
     "foundation.py": "c253e98550d455fe5f4a1662b1a059a2668a35a787c0a85777ccd0397990cc71",
-    "studio_api.py": "c9ae9727a88d8572192eaaea0f5b0f86001d3fa7a70f4e45eea8a3890431d929",
-    "web/studio.css": "668bf9c726a6994bce9d7a0ea09fb70ea7100c732582a0e3d838635ef1d9df0b",
-    "web/studio.js": "a20407a1a889d24fdcc317f1983af619cb0226f59e088274721007cc04f0c7b5"
+    "studio_api.py": "9a3eddbef88fc233975c5307cfdabcb4ba39f77fce928dfdc837cec360d51b49",
+    "web/studio.css": "a04b43a9378a64aeaa8b0a1e40e7e44d24750e6f87ee92fee3df037b10f075e7",
+    "web/studio.js": "267bcd558a9b0367d4d3f566851bc572a7512f85fb3933997e5cda794bdac20e"
   }
 }
